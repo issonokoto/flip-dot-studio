@@ -178,8 +178,29 @@ els.audioToggle.addEventListener('change', () => {
 });
 
 // Sequence Playlist state & UI
+const SEQ_WAVE_OPTIONS = [
+  { value: '', label: '共通' },
+  { value: 'top', label: '上から' },
+  { value: 'serial', label: '1ドット順' },
+  { value: 'left', label: '左から' },
+  { value: 'diag', label: '斜め波' },
+  { value: 'radial', label: '放射' },
+  { value: 'random', label: 'ランダム' },
+  { value: 'instant', label: '一斉' },
+];
+
+function normalizeSeqItem(entry) {
+  if (typeof entry === 'string') return { text: entry, wave: '' };
+  return { text: String(entry?.text ?? ''), wave: String(entry?.wave ?? '') };
+}
+
 const seqState = {
-  items: ['東京', '新大阪', '京都\n特急', '発車'],
+  items: [
+    { text: '東京', wave: 'top' },
+    { text: '新大阪', wave: 'left' },
+    { text: '京都\n特急', wave: 'diag' },
+    { text: '発車', wave: 'radial' },
+  ],
   activeIndex: 0,
   playing: false,
   timerId: null,
@@ -188,7 +209,8 @@ const seqState = {
 function getActiveText() {
   const typed = els.textInput.value;
   if (typed.trim()) return typed;
-  return seqState.items[seqState.activeIndex] ?? seqState.items[0] ?? '80';
+  const cur = seqState.items[seqState.activeIndex] ?? seqState.items[0];
+  return cur ? cur.text : '東京';
 }
 
 function renderSeqList() {
@@ -203,7 +225,7 @@ function renderSeqList() {
     return;
   }
 
-  seqState.items.forEach((text, i) => {
+  seqState.items.forEach((item, i) => {
     const li = document.createElement('li');
     li.className = 'seq-item' + (i === seqState.activeIndex ? ' is-current' : '');
 
@@ -214,7 +236,7 @@ function renderSeqList() {
     const pick = document.createElement('button');
     pick.type = 'button';
     pick.className = 'seq-pick';
-    pick.textContent = text.replace(/\n/g, ' / ');
+    pick.textContent = item.text.replace(/\n/g, ' / ');
     pick.title = 'クリックしてこの文字へ切り替え';
     pick.addEventListener('click', () => {
       stopSequence();
@@ -222,7 +244,22 @@ function renderSeqList() {
       audio.ensureContext();
       seqState.activeIndex = i;
       renderSeqList();
-      engine.setText(seqState.items[i]);
+      engine.setText(item.text, { wave: item.wave || null });
+    });
+
+    const waveSel = document.createElement('select');
+    waveSel.className = 'seq-wave';
+    waveSel.title = 'この項目の反転パターン';
+    waveSel.setAttribute('aria-label', `${i + 1}番目の反転パターン`);
+    for (const optDef of SEQ_WAVE_OPTIONS) {
+      const o = document.createElement('option');
+      o.value = optDef.value;
+      o.textContent = optDef.label;
+      if (optDef.value === item.wave) o.selected = true;
+      waveSel.appendChild(o);
+    }
+    waveSel.addEventListener('change', () => {
+      item.wave = waveSel.value;
     });
 
     const up = document.createElement('button');
@@ -267,7 +304,7 @@ function renderSeqList() {
       renderSeqList();
     });
 
-    li.append(idx, pick, up, down, del);
+    li.append(idx, pick, waveSel, up, down, del);
     els.seqList.appendChild(li);
   });
 }
@@ -294,8 +331,9 @@ function startSequence(startFromFirst = false) {
   const step = () => {
     if (!seqState.playing || seqState.items.length === 0) return;
     seqState.activeIndex = idx;
+    const item = seqState.items[idx];
     renderSeqList();
-    engine.setText(seqState.items[idx]);
+    engine.setText(item.text, { wave: item.wave || null });
 
     const nextIdx = idx + 1;
     const intervalMs = Math.round((parseFloat(els.seqIntervalRange.value) || 1.6) * 1000);
@@ -328,21 +366,23 @@ function buildScriptFromSequence() {
     `speed ${c.speed}`,
   ];
   for (const item of seqState.items) {
-    const escaped = item.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n');
-    lines.push(`text "${escaped}" scale=${c.textScale}`);
+    const escaped = item.text.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n');
+    const waveAttr = item.wave ? ` wave=${item.wave}` : '';
+    lines.push(`text "${escaped}" scale=${c.textScale}${waveAttr}`);
     lines.push(`wait ${interval}`);
   }
   return lines.join('\n');
 }
 
-function addTextToSequence(raw) {
+function addTextToSequence(raw, wave = '') {
   const val = String(raw ?? '').trim();
   if (!val) return;
   audio.ensureContext();
-  seqState.items.push(val);
+  const entry = { text: val, wave };
+  seqState.items.push(entry);
   seqState.activeIndex = seqState.items.length - 1;
   renderSeqList();
-  engine.setText(val);
+  engine.setText(entry.text, { wave: entry.wave || null });
 }
 
 // Text & Motion events
@@ -498,17 +538,31 @@ els.quickWordSelect.addEventListener('change', () => {
   stopSequence();
   runner.stop();
   if (v === '__SET_SPEED__') {
-    seqState.items = ['80', '50', '30', '40'];
+    seqState.items = [
+      { text: '80', wave: 'top' },
+      { text: '50', wave: 'top' },
+      { text: '30', wave: 'serial' },
+      { text: '40', wave: 'top' },
+    ];
     seqState.activeIndex = 0;
     renderSeqList();
     startSequence(true);
   } else if (v === '__SET_STATION__') {
-    seqState.items = ['東京', '新大阪', '京都', '発車'];
+    seqState.items = [
+      { text: '東京', wave: 'top' },
+      { text: '新大阪', wave: 'left' },
+      { text: '京都\n特急', wave: 'diag' },
+      { text: '発車', wave: 'radial' },
+    ];
     seqState.activeIndex = 0;
     renderSeqList();
     startSequence(true);
   } else if (v === '__SET_KANJI__') {
-    seqState.items = ['磁気\n反転', 'パタ\nパタ', '漢字\n対応'];
+    seqState.items = [
+      { text: '磁気\n反転', wave: 'top' },
+      { text: 'パタ\nパタ', wave: 'serial' },
+      { text: '漢字\n対応', wave: 'radial' },
+    ];
     seqState.activeIndex = 0;
     renderSeqList();
     startSequence(true);
@@ -907,10 +961,13 @@ window.flipdot = {
   },
   setSequence(items = []) {
     stopSequence();
-    seqState.items = items.map((s) => String(s));
+    seqState.items = items.map(normalizeSeqItem);
     seqState.activeIndex = 0;
     renderSeqList();
-    if (seqState.items.length > 0) engine.setText(seqState.items[0]);
+    if (seqState.items.length > 0) {
+      const first = seqState.items[0];
+      engine.setText(first.text, { wave: first.wave || null });
+    }
   },
   playSequence() {
     startSequence(true);

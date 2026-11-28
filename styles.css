@@ -396,6 +396,25 @@ body {
   transition: background-color 140ms ease-out, color 140ms ease-out;
 }
 
+.seq-wave {
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 0.16rem 0.25rem;
+  font-family: inherit;
+  font-size: 0.75rem;
+  max-width: 82px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.seq-wave:focus {
+  outline: none;
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
 .seq-act:hover {
   background: var(--bg-elevated);
   color: var(--text-primary);
