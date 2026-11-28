@@ -57,6 +57,66 @@ export function decodeMatrixHex(hex, total) {
   return out;
 }
 
+function rgbToHex6(rgb) {
+  const to2 = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+  return to2(rgb.r) + to2(rgb.g) + to2(rgb.b);
+}
+
+/**
+ * Compact RLE encoder for full-color flip-dot grids.
+ * Tokens separated by ',': '.' (OFF), '@' (default ON), or 6-char hex RGB.
+ * Runs > 1 encoded as "<token>*<count>".
+ */
+export function encodeColorGrid(matrix, colors) {
+  const tokens = [];
+  let prev = null;
+  let count = 0;
+
+  const flush = () => {
+    if (count === 0) return;
+    tokens.push(count > 1 ? `${prev}*${count}` : prev);
+  };
+
+  for (let i = 0; i < matrix.length; i++) {
+    const tok = !matrix[i] ? '.' : (colors && colors[i] ? rgbToHex6(colors[i]) : '@');
+    if (tok === prev) {
+      count++;
+    } else {
+      flush();
+      prev = tok;
+      count = 1;
+    }
+  }
+  flush();
+  return tokens.join(',');
+}
+
+export function decodeColorGrid(encoded, total) {
+  const matrix = new Uint8Array(total);
+  const colors = new Array(total).fill(null);
+  const parts = String(encoded || '').split(',');
+  let idx = 0;
+  for (const part of parts) {
+    if (!part || idx >= total) continue;
+    const star = part.indexOf('*');
+    const tok = star >= 0 ? part.slice(0, star) : part;
+    const count = star >= 0 ? Math.max(1, parseInt(part.slice(star + 1), 10) || 1) : 1;
+    const val = tok === '.' ? 0 : 1;
+    const rgb = (tok !== '.' && tok !== '@' && tok.length === 6) ? hexToRgb(tok) : null;
+    for (let k = 0; k < count && idx < total; k++, idx++) {
+      matrix[idx] = val;
+      colors[idx] = rgb;
+    }
+  }
+  return { matrix, colors };
+}
+
+function sameColor(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.r === b.r && a.g === b.g && a.b === b.b;
+}
+
 export class FlipDotEngine {
   constructor(canvas, audioEngine = null) {
     this.canvas = canvas;
@@ -115,12 +175,16 @@ export class FlipDotEngine {
     for (let i = 0; i < total; i++) {
       const prev = oldCells[i];
       const val = prev ? prev.target : 0;
+      const col = prev ? prev.targetColor : null;
       this.cells[i] = {
         state: val,      // 0 or 1 currently displayed
         target: val,     // 0 or 1 desired
         progress: 1,     // 0..1 flip progress
         delay: 0,        // seconds remaining before flip starts
         from: val,
+        color: col,
+        fromColor: col,
+        targetColor: col,
         sounded: true,
       };
       this.cellJitter[i] = (Math.random() - 0.5) * 0.045;
@@ -223,15 +287,32 @@ export class FlipDotEngine {
     return out;
   }
 
+  getSnapshot() {
+    const { cols, rows } = this.config;
+    const matrix = new Uint8Array(cols * rows);
+    const colors = new Array(cols * rows).fill(null);
+    let hasCustomColors = false;
+    for (let i = 0; i < matrix.length; i++) {
+      matrix[i] = this.cells[i].target;
+      if (matrix[i] && this.cells[i].targetColor) {
+        const c = this.cells[i].targetColor;
+        colors[i] = { r: c.r, g: c.g, b: c.b };
+        hasCustomColors = true;
+      }
+    }
+    return { matrix, colors: hasCustomColors ? colors : null, cols, rows };
+  }
+
   /**
-   * Apply a saved matrix (even if captured at a different grid size) centered onto the current board.
+   * Apply a saved matrix + optional color map (even if captured at a different grid size) centered onto the current board.
    */
-  applySavedMatrix(srcMatrix, srcCols, srcRows, waveOverride = null) {
+  applySavedMatrix(srcMatrix, srcCols, srcRows, waveOverride = null, srcColors = null) {
     const { cols, rows } = this.config;
     if (srcCols === cols && srcRows === rows && srcMatrix.length === cols * rows) {
-      return this.applyMatrix(srcMatrix, waveOverride);
+      return this.applyMatrix(srcMatrix, waveOverride, srcColors);
     }
     const dst = new Uint8Array(cols * rows);
+    const dstColors = srcColors ? new Array(cols * rows).fill(null) : null;
     const offX = Math.floor((cols - srcCols) / 2);
     const offY = Math.floor((rows - srcRows) / 2);
     for (let y = 0; y < srcRows; y++) {
@@ -240,16 +321,65 @@ export class FlipDotEngine {
       for (let x = 0; x < srcCols; x++) {
         const dx = x + offX;
         if (dx < 0 || dx >= cols) continue;
-        dst[dy * cols + dx] = srcMatrix[y * srcCols + x] ? 1 : 0;
+        const sIdx = y * srcCols + x;
+        const dIdx = dy * cols + dx;
+        dst[dIdx] = srcMatrix[sIdx] ? 1 : 0;
+        if (dstColors && srcColors[sIdx]) {
+          dstColors[dIdx] = srcColors[sIdx];
+        }
       }
     }
-    return this.applyMatrix(dst, waveOverride);
+    return this.applyMatrix(dst, waveOverride, dstColors);
   }
 
   /**
-   * Apply a 0/1 matrix with clear sequential wave / scan cascade timing.
+   * Sample an HTMLImageElement / ImageBitmap into full-color flip-dot cells.
    */
-  applyMatrix(matrix, waveOverride = null) {
+  loadImage(img, { wave = null, fit = 'contain' } = {}) {
+    const { cols, rows } = this.config;
+    const w = cols;
+    const h = rows;
+    this.offscreen.width = w;
+    this.offscreen.height = h;
+    const octx = this.offCtx;
+
+    octx.clearRect(0, 0, w, h);
+
+    const iw = img.naturalWidth || img.width || 1;
+    const ih = img.naturalHeight || img.height || 1;
+    const scale = fit === 'cover' ? Math.max(w / iw, h / ih) : Math.min(w / iw, h / ih);
+    const dw = iw * scale;
+    const dh = ih * scale;
+    const dx = (w - dw) / 2;
+    const dy = (h - dh) / 2;
+
+    octx.imageSmoothingEnabled = true;
+    octx.imageSmoothingQuality = 'high';
+    octx.drawImage(img, dx, dy, dw, dh);
+
+    const data = octx.getImageData(0, 0, w, h).data;
+    const matrix = new Uint8Array(cols * rows);
+    const colors = new Array(cols * rows).fill(null);
+
+    for (let i = 0; i < cols * rows; i++) {
+      const p = i * 4;
+      const a = data[p + 3];
+      if (a < 32) {
+        matrix[i] = 0;
+        colors[i] = null;
+      } else {
+        matrix[i] = 1;
+        colors[i] = { r: data[p], g: data[p + 1], b: data[p + 2] };
+      }
+    }
+
+    return this.applyMatrix(matrix, wave, colors);
+  }
+
+  /**
+   * Apply a 0/1 matrix (and optional per-cell RGB color map) with clear sequential wave / scan cascade timing.
+   */
+  applyMatrix(matrix, waveOverride = null, colorMap = null) {
     const { cols, rows, wave, speed, reducedMotion } = this.config;
     const mode = waveOverride || wave;
     // Noticeable mechanical scan duration (~0.95s at 1.0x) so sequential flipping is unmistakable
@@ -264,8 +394,10 @@ export class FlipDotEngine {
       for (let x = 0; x < cols; x++) {
         const idx = y * cols + x;
         const nextVal = matrix[idx] ? 1 : 0;
-        if (this.cells[idx].target !== nextVal) {
-          changed.push({ idx, x, y, nextVal });
+        const nextCol = nextVal && colorMap && colorMap[idx] ? colorMap[idx] : null;
+        const cell = this.cells[idx];
+        if (cell.target !== nextVal || (nextVal && !sameColor(cell.targetColor, nextCol))) {
+          changed.push({ idx, x, y, nextVal, nextCol });
         }
       }
     }
@@ -283,15 +415,18 @@ export class FlipDotEngine {
     const spanY = Math.max(1, maxY - minY);
 
     for (let k = 0; k < changed.length; k++) {
-      const { idx, x, y, nextVal } = changed[k];
+      const { idx, x, y, nextVal, nextCol } = changed[k];
       const cell = this.cells[idx];
       cell.from = cell.progress >= 0.5 ? cell.target : cell.from;
+      cell.fromColor = cell.progress >= 0.5 ? cell.targetColor : cell.fromColor;
       cell.target = nextVal;
+      cell.targetColor = nextCol;
 
       if (reducedMotion || mode === 'instant') {
         cell.delay = reducedMotion ? 0 : Math.abs(this.cellJitter[idx]) * 0.4;
         cell.progress = reducedMotion ? 1 : 0;
         cell.state = reducedMotion ? nextVal : cell.from;
+        cell.color = reducedMotion ? nextCol : cell.fromColor;
         cell.sounded = reducedMotion;
       } else {
         let norm = 0;
@@ -455,7 +590,7 @@ export class FlipDotEngine {
     return this.applyMatrix(matrix, waveOverride);
   }
 
-  setDot(x, y, val, instant = false) {
+  setDot(x, y, val, instant = false, hexColor = null) {
     const { cols, rows } = this.config;
     const ix = Math.floor(x);
     const iy = Math.floor(y);
@@ -463,12 +598,16 @@ export class FlipDotEngine {
     const idx = iy * cols + ix;
     const cell = this.cells[idx];
     const nextVal = val ? 1 : 0;
-    if (cell.target === nextVal) return false;
+    const nextCol = nextVal && hexColor ? hexToRgb(hexColor) : null;
+    if (cell.target === nextVal && sameColor(cell.targetColor, nextCol)) return false;
     cell.from = cell.state;
+    cell.fromColor = cell.color;
     cell.target = nextVal;
+    cell.targetColor = nextCol;
     cell.delay = 0;
     cell.progress = instant || this.config.reducedMotion ? 1 : 0;
     cell.state = instant || this.config.reducedMotion ? nextVal : cell.from;
+    cell.color = instant || this.config.reducedMotion ? nextCol : cell.fromColor;
     cell.sounded = instant || this.config.reducedMotion;
     this.needsRender = true;
     return true;
@@ -545,6 +684,7 @@ export class FlipDotEngine {
       if (cell.progress >= 0.5 && !cell.sounded) {
         cell.sounded = true;
         cell.state = cell.target;
+        cell.color = cell.targetColor;
         if (this.audio) {
           this.audio.playFlip(0.72);
         }
@@ -556,6 +696,8 @@ export class FlipDotEngine {
         cell.progress = 1;
         cell.state = cell.target;
         cell.from = cell.target;
+        cell.color = cell.targetColor;
+        cell.fromColor = cell.targetColor;
       }
     }
 
@@ -635,11 +777,11 @@ export class FlipDotEngine {
         }
 
         const isSecondHalf = angle >= Math.PI * 0.5;
-        const showingVal = p >= 1 || cell.delay > 0
-          ? (cell.delay > 0 ? cell.from : cell.target)
-          : (isSecondHalf ? cell.target : cell.from);
+        const useTarget = p >= 1 || (cell.delay <= 0 && isSecondHalf);
+        const showingVal = useTarget ? cell.target : cell.from;
+        const showingColor = useTarget ? cell.targetColor : cell.fromColor;
 
-        const baseRgb = showingVal ? onRgb : offRgb;
+        const baseRgb = showingVal ? (showingColor || onRgb) : offRgb;
         const cosA = Math.abs(Math.cos(angle));
         const sinA = Math.abs(Math.sin(angle));
 

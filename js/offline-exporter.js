@@ -1,6 +1,6 @@
 import { Muxer, ArrayBufferTarget } from './vendor/mp4-muxer.js';
-import { FlipDotEngine, decodeMatrixHex } from './engine.js';
-import { parseFlipScript } from './script-runner.js';
+import { FlipDotEngine, decodeMatrixHex, decodeColorGrid } from './engine.js?v=20261128d';
+import { parseFlipScript } from './script-runner.js?v=20261128d';
 
 export function isOfflineMp4Supported() {
   return typeof VideoEncoder !== 'undefined' && typeof VideoFrame !== 'undefined';
@@ -181,6 +181,15 @@ function applyCommand(simEngine, item) {
     if (c > 0 && r > 0 && hex) {
       const mat = decodeMatrixHex(hex, c * r);
       simEngine.applySavedMatrix(mat, c, r, opts.wave || null);
+    }
+  } else if (cmd === 'colorgrid') {
+    const dim = String(args[0] || '').split('x');
+    const c = parseInt(dim[0], 10);
+    const r = parseInt(dim[1], 10);
+    const encoded = args[1] || '';
+    if (c > 0 && r > 0 && encoded) {
+      const { matrix, colors } = decodeColorGrid(encoded, c * r);
+      simEngine.applySavedMatrix(matrix, c, r, opts.wave || null, colors);
     }
   }
 }

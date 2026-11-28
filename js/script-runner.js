@@ -1,4 +1,4 @@
-import { decodeMatrixHex } from './engine.js';
+import { decodeMatrixHex, decodeColorGrid } from './engine.js?v=20261128d';
 
 /**
  * Simple line-based DSL ("FlipScript") runner for controlling the Flip-Dot Display.
@@ -214,6 +214,15 @@ export class FlipScriptRunner {
             if (c > 0 && r > 0 && hex) {
               const mat = decodeMatrixHex(hex, c * r);
               this.engine.applySavedMatrix(mat, c, r, opts.wave || null);
+            }
+          } else if (cmd === 'colorgrid') {
+            const dim = String(args[0] || '').split('x');
+            const c = parseInt(dim[0], 10);
+            const r = parseInt(dim[1], 10);
+            const encoded = args[1] || '';
+            if (c > 0 && r > 0 && encoded) {
+              const { matrix, colors } = decodeColorGrid(encoded, c * r);
+              this.engine.applySavedMatrix(matrix, c, r, opts.wave || null, colors);
             }
           } else if (cmd === 'loop') {
             loop = true;

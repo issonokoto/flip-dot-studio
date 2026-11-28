@@ -1,9 +1,9 @@
-import { FlipDotEngine, encodeMatrixHex } from './engine.js?v=20261128c';
-import { FlipAudioEngine } from './audio.js?v=20261128c';
-import { FlipScriptRunner } from './script-runner.js?v=20261128c';
-import { FlipVideoRecorder } from './recorder.js?v=20261128c';
-import { exportScriptToMp4, isOfflineMp4Supported } from './offline-exporter.js?v=20261128c';
-import { SIZE_PRESETS, COLOR_PRESETS, SAMPLE_SCRIPTS } from './presets.js?v=20261128c';
+import { FlipDotEngine, encodeMatrixHex, encodeColorGrid } from './engine.js?v=20261128d';
+import { FlipAudioEngine } from './audio.js?v=20261128d';
+import { FlipScriptRunner } from './script-runner.js?v=20261128d';
+import { FlipVideoRecorder } from './recorder.js?v=20261128d';
+import { exportScriptToMp4, isOfflineMp4Supported } from './offline-exporter.js?v=20261128d';
+import { SIZE_PRESETS, COLOR_PRESETS, SAMPLE_SCRIPTS } from './presets.js?v=20261128d';
 
 const canvas = document.getElementById('flipdotCanvas');
 const audio = new FlipAudioEngine();
@@ -16,7 +16,11 @@ const els = {
   quickDemoBtn: document.getElementById('quickDemoBtn'),
   headerRecordBtn: document.getElementById('headerRecordBtn'),
   headerRecordLabel: document.getElementById('headerRecordLabel'),
+  stageViewport: document.getElementById('stageViewport'),
   stageMeta: document.getElementById('stageMeta'),
+  brushColorInput: document.getElementById('brushColorInput'),
+  loadImageBtn: document.getElementById('loadImageBtn'),
+  imageFileInput: document.getElementById('imageFileInput'),
   captureBoardBtn: document.getElementById('captureBoardBtn'),
   invertBtn: document.getElementById('invertBtn'),
   clearBtn: document.getElementById('clearBtn'),
@@ -197,6 +201,7 @@ function normalizeSeqItem(entry) {
       type: 'matrix',
       label: String(entry.label || '手描き'),
       matrix: entry.matrix,
+      colors: entry.colors || null,
       cols: entry.cols,
       rows: entry.rows,
       wave: String(entry.wave ?? ''),
@@ -210,7 +215,7 @@ let handDrawnCounter = 1;
 function applySeqItem(item) {
   if (!item) return;
   if (item.type === 'matrix') {
-    engine.applySavedMatrix(item.matrix, item.cols, item.rows, item.wave || null);
+    engine.applySavedMatrix(item.matrix, item.cols, item.rows, item.wave || null, item.colors || null);
   } else {
     engine.setText(item.text, { wave: item.wave || null });
   }
@@ -392,8 +397,13 @@ function buildScriptFromSequence() {
   for (const item of seqState.items) {
     const waveAttr = item.wave ? ` wave=${item.wave}` : '';
     if (item.type === 'matrix') {
-      const hex = encodeMatrixHex(item.matrix);
-      lines.push(`bitmap ${item.cols}x${item.rows} ${hex}${waveAttr}`);
+      if (item.colors) {
+        const encoded = encodeColorGrid(item.matrix, item.colors);
+        lines.push(`colorgrid ${item.cols}x${item.rows} ${encoded}${waveAttr}`);
+      } else {
+        const hex = encodeMatrixHex(item.matrix);
+        lines.push(`bitmap ${item.cols}x${item.rows} ${hex}${waveAttr}`);
+      }
     } else {
       const escaped = item.text.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n');
       lines.push(`text "${escaped}" scale=${c.textScale}${waveAttr}`);
@@ -417,12 +427,14 @@ function addTextToSequence(raw, wave = '') {
 function addCurrentBoardToSequence(customLabel = '') {
   audio.ensureContext();
   const label = String(customLabel || '').trim() || `手描き #${handDrawnCounter++}`;
+  const snap = engine.getSnapshot();
   const entry = {
     type: 'matrix',
     label,
-    matrix: engine.getMatrix(),
-    cols: engine.config.cols,
-    rows: engine.config.rows,
+    matrix: snap.matrix,
+    colors: snap.colors,
+    cols: snap.cols,
+    rows: snap.rows,
     wave: '',
   };
   seqState.items.push(entry);
@@ -767,8 +779,54 @@ function paintAtPointer(e) {
   const cell = engine.clientToCell(e.clientX, e.clientY);
   if (!cell) return;
   audio.ensureContext();
-  engine.setDot(cell.x, cell.y, getPaintValue());
+  const val = getPaintValue();
+  const color = val ? els.brushColorInput.value : null;
+  engine.setDot(cell.x, cell.y, val, false, color);
 }
+
+// Image file loading (button + drag & drop onto stage)
+function loadImageFile(file) {
+  if (!file || !file.type.startsWith('image/')) return;
+  audio.ensureContext();
+  stopSequence();
+  runner.stop();
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    engine.loadImage(img, { fit: 'contain' });
+    URL.revokeObjectURL(url);
+    const baseName = file.name.replace(/\.[^.]+$/, '').slice(0, 18) || '画像';
+    if (!els.textInput.value.trim()) {
+      els.textInput.value = baseName;
+    }
+  };
+  img.onerror = () => URL.revokeObjectURL(url);
+  img.src = url;
+}
+
+els.loadImageBtn.addEventListener('click', () => {
+  els.imageFileInput.click();
+});
+
+els.imageFileInput.addEventListener('change', () => {
+  const file = els.imageFileInput.files?.[0];
+  if (file) loadImageFile(file);
+  els.imageFileInput.value = '';
+});
+
+els.stageViewport.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  els.stageViewport.classList.add('is-dragover');
+});
+els.stageViewport.addEventListener('dragleave', () => {
+  els.stageViewport.classList.remove('is-dragover');
+});
+els.stageViewport.addEventListener('drop', (e) => {
+  e.preventDefault();
+  els.stageViewport.classList.remove('is-dragover');
+  const file = e.dataTransfer?.files?.[0];
+  if (file) loadImageFile(file);
+});
 
 canvas.addEventListener('pointerdown', (e) => {
   isPainting = true;
