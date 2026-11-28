@@ -1,6 +1,6 @@
 import { Muxer, ArrayBufferTarget } from './vendor/mp4-muxer.js';
-import { FlipDotEngine, decodeMatrixHex, decodeColorGrid } from './engine.js?v=20261128h';
-import { parseFlipScript } from './script-runner.js?v=20261128h';
+import { FlipDotEngine, decodeMatrixHex, decodeColorGrid } from './engine.js?v=20261128i';
+import { parseFlipScript } from './script-runner.js?v=20261128i';
 
 export function isOfflineMp4Supported() {
   return typeof VideoEncoder !== 'undefined' && typeof VideoFrame !== 'undefined';

@@ -585,7 +585,23 @@ export class FlipDotEngine {
   }
 
   invert(waveOverride = null) {
-    const matrix = this.getMatrix();
+    const snap = this.getSnapshot();
+    const { matrix, colors } = snap;
+    if (colors) {
+      // For color images / multi-color art: keep transparent (OFF) cells transparent,
+      // and invert the RGB colors of painted/image cells.
+      const invColors = new Array(matrix.length).fill(null);
+      for (let i = 0; i < matrix.length; i++) {
+        if (matrix[i] && colors[i]) {
+          invColors[i] = {
+            r: 255 - colors[i].r,
+            g: 255 - colors[i].g,
+            b: 255 - colors[i].b,
+          };
+        }
+      }
+      return this.applyMatrix(matrix, waveOverride, invColors);
+    }
     for (let i = 0; i < matrix.length; i++) matrix[i] = matrix[i] ? 0 : 1;
     return this.applyMatrix(matrix, waveOverride);
   }
