@@ -67,15 +67,15 @@ axis horizontal
 color #1652d8 #edf0f5 #111318
 wave top
 speed 1.0
-text "80" scale=0.92
+text "80" scale=0.98
 wait 1.5
-text "50" scale=0.92
+text "50" scale=0.98
 wait 1.5
-text "30" scale=0.92
+text "30" scale=0.98
 wait 1.5
-text "40" scale=0.92
+text "40" scale=0.98
 wait 1.5
-text "80" scale=0.92
+text "80" scale=0.98
 wait 1.5`,
   },
   kanjiStation: {

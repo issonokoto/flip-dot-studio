@@ -51,7 +51,7 @@ export class FlipDotEngine {
       wave: 'top',         // 'top' | 'serial' | 'left' | 'diag' | 'radial' | 'random' | 'instant'
       speed: 1.0,          // 0.3 .. 3.0
       fontWeight: 800,     // 500 | 700 | 800 | 900
-      textScale: 0.88,     // 0.4 .. 1.05
+      textScale: 0.96,     // 0.4 .. 1.25 (1.0 = exact edge-to-edge fit)
       threshold: 128,      // 60 .. 200
       reducedMotion: false,
     };
@@ -273,6 +273,7 @@ export class FlipDotEngine {
 
   /**
    * Rasterize text (including Kanji, Hiragana, Katakana, multi-line) into a crisp dot matrix.
+   * Crops the actual rendered glyph ink bounding box so scale=1.0 fills the dot matrix edge-to-edge.
    */
   rasterizeText(text, options = {}) {
     const { cols, rows, fontWeight, textScale, threshold } = this.config;
@@ -284,7 +285,62 @@ export class FlipDotEngine {
     const cleaned = String(text ?? '').replace(/\\n/g, '\n');
     if (!cleaned.trim()) return matrix;
 
-    // Supersample 4x for crisp Kanji stroke preservation
+    const lines = cleaned.split('\n');
+    const lineCount = lines.length;
+    const fontFamily = '"Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", system-ui, sans-serif';
+
+    // 1. Render text at high resolution on a scratch canvas to find tight ink bounds
+    const scratch = this._scratchCanvas || (this._scratchCanvas = document.createElement('canvas'));
+    const sctx = this._scratchCtx || (this._scratchCtx = scratch.getContext('2d', { willReadFrequently: true }));
+
+    const baseFontSize = 180;
+    const lineStep = baseFontSize * (lineCount > 1 ? 1.06 : 1.0);
+    sctx.font = `${weight} ${baseFontSize}px ${fontFamily}`;
+
+    let maxMeasureW = 64;
+    for (const line of lines) {
+      const m = sctx.measureText(line || ' ');
+      if (m.width > maxMeasureW) maxMeasureW = m.width;
+    }
+
+    const sw = Math.ceil(maxMeasureW + baseFontSize * 0.6);
+    const sh = Math.ceil(lineStep * lineCount + baseFontSize * 0.8);
+    scratch.width = sw;
+    scratch.height = sh;
+
+    sctx.fillStyle = '#000000';
+    sctx.fillRect(0, 0, sw, sh);
+    sctx.font = `${weight} ${baseFontSize}px ${fontFamily}`;
+    sctx.fillStyle = '#ffffff';
+    sctx.textAlign = 'center';
+    sctx.textBaseline = 'middle';
+
+    const totalTextH = lineStep * lineCount;
+    const startY = sh / 2 - totalTextH / 2 + lineStep / 2;
+    for (let i = 0; i < lineCount; i++) {
+      sctx.fillText(lines[i], sw / 2, startY + i * lineStep);
+    }
+
+    // Scan tight bounding box of non-black pixels
+    const sData = sctx.getImageData(0, 0, sw, sh).data;
+    let minX = sw, minY = sh, maxX = -1, maxY = -1;
+    for (let y = 0; y < sh; y++) {
+      const rowOff = y * sw;
+      for (let x = 0; x < sw; x++) {
+        if (sData[(rowOff + x) * 4] > 24) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < minX || maxY < minY) return matrix;
+
+    const inkW = maxX - minX + 1;
+    const inkH = maxY - minY + 1;
+
+    // 2. Fit the tight ink box cleanly into the 4x supersampled dot-grid canvas
     const ss = 4;
     const w = cols * ss;
     const h = rows * ss;
@@ -295,42 +351,15 @@ export class FlipDotEngine {
     octx.fillStyle = '#000000';
     octx.fillRect(0, 0, w, h);
 
-    const lines = cleaned.split('\n');
-    const lineCount = lines.length;
-    const fontFamily = '"Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", system-ui, sans-serif';
+    const fitScale = Math.min(w / inkW, h / inkH) * scale;
+    const drawW = inkW * fitScale;
+    const drawH = inkH * fitScale;
+    const dx = (w - drawW) / 2;
+    const dy = (h - drawH) / 2;
 
-    // Determine best fitting font size
-    const padX = w * 0.06;
-    const padY = h * 0.08;
-    const usableW = Math.max(8, (w - padX * 2) * scale);
-    const usableH = Math.max(8, (h - padY * 2) * scale);
-    const lineHeightRatio = lineCount > 1 ? 1.12 : 1.0;
-
-    let fontSize = usableH / (lineCount * lineHeightRatio);
-    octx.font = `${weight} ${fontSize}px ${fontFamily}`;
-
-    let maxLineWidth = 1;
-    for (const line of lines) {
-      const m = octx.measureText(line || ' ');
-      if (m.width > maxLineWidth) maxLineWidth = m.width;
-    }
-
-    if (maxLineWidth > usableW) {
-      fontSize *= usableW / maxLineWidth;
-    }
-
-    octx.font = `${weight} ${fontSize}px ${fontFamily}`;
-    octx.fillStyle = '#ffffff';
-    octx.textAlign = 'center';
-    octx.textBaseline = 'middle';
-
-    const lineStep = fontSize * lineHeightRatio;
-    const totalH = lineStep * lineCount;
-    const startY = h / 2 - totalH / 2 + lineStep / 2;
-
-    for (let i = 0; i < lineCount; i++) {
-      octx.fillText(lines[i], w / 2, startY + i * lineStep);
-    }
+    octx.imageSmoothingEnabled = true;
+    octx.imageSmoothingQuality = 'high';
+    octx.drawImage(scratch, minX, minY, inkW, inkH, dx, dy, drawW, drawH);
 
     const imgData = octx.getImageData(0, 0, w, h).data;
     const blockArea = ss * ss;
