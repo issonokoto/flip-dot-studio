@@ -39,15 +39,15 @@ export class FlipDotEngine {
     this.config = {
       width: 1280,
       height: 720,
-      cols: 56,
-      rows: 32,
-      onColor: '#1652d8',
-      offColor: '#edf0f5',
-      frameColor: '#111318',
-      bgColor: '#0b0d11',
-      shape: 'grid',       // 'grid' | 'disc' | 'square'
-      axis: 'horizontal',  // 'horizontal' | 'diagonal' | 'vertical'
-      frame: 'sign',       // 'panel' | 'sign' | 'frameless'
+      cols: 64,
+      rows: 36,
+      onColor: '#f5b800',
+      offColor: '#1c1f24',
+      frameColor: '#0c0e12',
+      bgColor: '#07080a',
+      shape: 'disc',       // 'grid' | 'disc' | 'square'
+      axis: 'diagonal',    // 'horizontal' | 'diagonal' | 'vertical'
+      frame: 'panel',      // 'panel' | 'sign' | 'frameless'
       wave: 'top',         // 'top' | 'serial' | 'left' | 'diag' | 'radial' | 'random' | 'instant'
       speed: 1.0,          // 0.3 .. 3.0
       fontWeight: 800,     // 500 | 700 | 800 | 900

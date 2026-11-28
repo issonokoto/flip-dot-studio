@@ -115,7 +115,7 @@
             <div class="field-row">
               <label class="field-label" for="waveSelect">反転パターン</label>
               <select id="waveSelect" class="select-input">
-                <option value="top" selected>上から下へ（標識風）</option>
+                <option value="top" selected>上から下へ（行スキャン）</option>
                 <option value="serial">1ドットずつ順に（シリアル走査）</option>
                 <option value="left">左から右へ</option>
                 <option value="diag">対角線ウェーブ</option>
@@ -128,8 +128,8 @@
             <div class="field-row">
               <label class="field-label" for="axisSelect">回転軸</label>
               <select id="axisSelect" class="select-input">
-                <option value="horizontal" selected>横軸（上下めくり）</option>
-                <option value="diagonal">斜め45°（フリップドット）</option>
+                <option value="diagonal" selected>斜め45°（フリップドット）</option>
+                <option value="horizontal">横軸（上下めくり）</option>
                 <option value="vertical">縦軸（左右めくり）</option>
               </select>
             </div>
@@ -199,29 +199,29 @@
             <div class="grid-2">
               <label class="num-field">
                 <span>横ドット数</span>
-                <input type="number" id="colsInput" min="8" max="140" value="56" />
+                <input type="number" id="colsInput" min="8" max="140" value="64" />
               </label>
               <label class="num-field">
                 <span>縦ドット数</span>
-                <input type="number" id="rowsInput" min="8" max="140" value="32" />
+                <input type="number" id="rowsInput" min="8" max="140" value="36" />
               </label>
             </div>
 
             <div class="field-row">
               <label class="field-label" for="frameSelect">外枠スタイル</label>
               <select id="frameSelect" class="select-input">
-                <option value="sign" selected>可変式速度標識（赤枠）</option>
-                <option value="panel">アルミパネル枠</option>
+                <option value="panel" selected>アルミパネル枠（標準）</option>
                 <option value="frameless">フレームレス</option>
+                <option value="sign">可変式速度標識（赤枠）</option>
               </select>
             </div>
 
             <div class="field-row">
               <label class="field-label" for="shapeSelect">ドット形状</label>
               <select id="shapeSelect" class="select-input">
-                <option value="grid" selected>標識グリッド（角丸＋丸穴）</option>
-                <option value="disc">クラシック丸ディスク</option>
+                <option value="disc" selected>クラシック丸ディスク</option>
                 <option value="square">角丸スクエアフラップ</option>
+                <option value="grid">標識グリッド（角丸＋丸穴）</option>
               </select>
             </div>
           </div>

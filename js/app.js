@@ -150,7 +150,7 @@ Object.entries(SAMPLE_SCRIPTS).forEach(([key, item]) => {
   opt.textContent = item.name;
   els.sampleScriptSelect.appendChild(opt);
 });
-els.scriptInput.value = SAMPLE_SCRIPTS.speedSign.code;
+els.scriptInput.value = SAMPLE_SCRIPTS.kanjiStation.code;
 
 // Tabs
 document.querySelectorAll('.tab-btn').forEach((btn) => {
@@ -179,7 +179,7 @@ els.audioToggle.addEventListener('change', () => {
 
 // Sequence Playlist state & UI
 const seqState = {
-  items: ['80', '50', '30', '40'],
+  items: ['東京', '新大阪', '京都\n特急', '発車'],
   activeIndex: 0,
   playing: false,
   timerId: null,
@@ -743,8 +743,8 @@ els.stopScriptBtn.addEventListener('click', () => {
 els.quickDemoBtn.addEventListener('click', () => {
   audio.ensureContext();
   stopSequence();
-  els.scriptInput.value = SAMPLE_SCRIPTS.speedSign.code;
-  els.sampleScriptSelect.value = 'speedSign';
+  els.scriptInput.value = SAMPLE_SCRIPTS.kanjiStation.code;
+  els.sampleScriptSelect.value = 'kanjiStation';
   runCurrentScript();
 });
 
