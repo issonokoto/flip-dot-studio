@@ -1,9 +1,9 @@
-import { FlipDotEngine, encodeMatrixHex, encodeColorGrid } from './engine.js?v=20261128e';
-import { FlipAudioEngine } from './audio.js?v=20261128e';
-import { FlipScriptRunner } from './script-runner.js?v=20261128e';
-import { FlipVideoRecorder } from './recorder.js?v=20261128e';
-import { exportScriptToMp4, isOfflineMp4Supported } from './offline-exporter.js?v=20261128e';
-import { SIZE_PRESETS, COLOR_PRESETS, SAMPLE_SCRIPTS } from './presets.js?v=20261128e';
+import { FlipDotEngine, encodeMatrixHex, encodeColorGrid } from './engine.js?v=20261128f';
+import { FlipAudioEngine } from './audio.js?v=20261128f';
+import { FlipScriptRunner } from './script-runner.js?v=20261128f';
+import { FlipVideoRecorder } from './recorder.js?v=20261128f';
+import { exportScriptToMp4, isOfflineMp4Supported } from './offline-exporter.js?v=20261128f';
+import { SIZE_PRESETS, COLOR_PRESETS, SAMPLE_SCRIPTS } from './presets.js?v=20261128f';
 
 const canvas = document.getElementById('flipdotCanvas');
 const audio = new FlipAudioEngine();
@@ -370,18 +370,22 @@ function startSequence(startFromFirst = false) {
     renderSeqList();
     applySeqItem(item);
 
+    // Ensure the flip animation finishes cleanly with a brief settle pause before switching to the next item
+    const userIntervalSec = parseFloat(els.seqIntervalRange.value) || 1.6;
+    const animSec = engine.getRemainingAnimationTime();
+    const waitMs = Math.round(Math.max(userIntervalSec, animSec + 0.4) * 1000);
+
     const nextIdx = idx + 1;
-    const intervalMs = Math.round((parseFloat(els.seqIntervalRange.value) || 1.6) * 1000);
     if (nextIdx < seqState.items.length) {
       idx = nextIdx;
-      seqState.timerId = setTimeout(step, intervalMs);
+      seqState.timerId = setTimeout(step, waitMs);
     } else if (els.seqLoopCheck.checked) {
       idx = 0;
-      seqState.timerId = setTimeout(step, intervalMs);
+      seqState.timerId = setTimeout(step, waitMs);
     } else {
       seqState.timerId = setTimeout(() => {
         stopSequence();
-      }, intervalMs);
+      }, waitMs);
     }
   };
 
@@ -390,7 +394,9 @@ function startSequence(startFromFirst = false) {
 
 function buildScriptFromSequence() {
   const c = engine.config;
-  const interval = parseFloat(els.seqIntervalRange.value) || 1.6;
+  const userInterval = parseFloat(els.seqIntervalRange.value) || 1.6;
+  const minFlipSec = 1.25 / Math.max(0.25, c.speed) + 0.4;
+  const interval = Number(Math.max(userInterval, minFlipSec).toFixed(2));
   const lines = [
     '# 切り替えリストから生成',
     `frame ${c.frame}`,

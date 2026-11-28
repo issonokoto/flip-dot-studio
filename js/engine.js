@@ -666,6 +666,18 @@ export class FlipDotEngine {
     }
   }
 
+  getRemainingAnimationTime() {
+    const flipDuration = 0.24 / Math.max(0.25, this.config.speed);
+    let maxRem = 0;
+    for (let i = 0; i < this.cells.length; i++) {
+      const cell = this.cells[i];
+      if (cell.progress >= 1) continue;
+      const rem = Math.max(0, cell.delay) + (1 - cell.progress) * flipDuration;
+      if (rem > maxRem) maxRem = rem;
+    }
+    return maxRem;
+  }
+
   _step(dt) {
     const flipDuration = 0.24 / Math.max(0.25, this.config.speed);
     let anyActive = false;
