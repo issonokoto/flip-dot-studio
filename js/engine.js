@@ -48,12 +48,12 @@ export class FlipDotEngine {
       shape: 'grid',       // 'grid' | 'disc' | 'square'
       axis: 'horizontal',  // 'horizontal' | 'diagonal' | 'vertical'
       frame: 'sign',       // 'panel' | 'sign' | 'frameless'
-      wave: 'top',         // 'top' | 'left' | 'diag' | 'radial' | 'random' | 'instant'
-      speed: 1.15,         // 0.3 .. 3.0
+      wave: 'top',         // 'top' | 'serial' | 'left' | 'diag' | 'radial' | 'random' | 'instant'
+      speed: 1.0,          // 0.3 .. 3.0
       fontWeight: 800,     // 500 | 700 | 800 | 900
       textScale: 0.88,     // 0.4 .. 1.05
       threshold: 128,      // 60 .. 200
-      reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false,
+      reducedMotion: false,
     };
 
     this.cells = [];
@@ -197,54 +197,78 @@ export class FlipDotEngine {
   }
 
   /**
-   * Apply a 0/1 matrix with wave cascade timing.
+   * Apply a 0/1 matrix with clear sequential wave / scan cascade timing.
    */
   applyMatrix(matrix, waveOverride = null) {
     const { cols, rows, wave, speed, reducedMotion } = this.config;
     const mode = waveOverride || wave;
-    const totalSpan = reducedMotion ? 0 : 0.48 / Math.max(0.25, speed);
+    // Noticeable mechanical scan duration (~0.95s at 1.0x) so sequential flipping is unmistakable
+    const totalSpan = reducedMotion ? 0 : 0.95 / Math.max(0.25, speed);
     const cx = (cols - 1) / 2;
     const cy = (rows - 1) / 2;
     const maxDist = Math.hypot(cx, cy) || 1;
 
-    let changedCount = 0;
+    // Collect changed indices first so sequential modes scan smoothly over actual active dots
+    const changed = [];
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < cols; x++) {
         const idx = y * cols + x;
-        const cell = this.cells[idx];
         const nextVal = matrix[idx] ? 1 : 0;
-        if (cell.target !== nextVal) {
-          changedCount++;
-          cell.from = cell.progress >= 0.5 ? cell.target : cell.from;
-          cell.target = nextVal;
-          if (reducedMotion || mode === 'instant') {
-            cell.delay = reducedMotion ? 0 : Math.abs(this.cellJitter[idx]) * 0.4;
-            cell.progress = reducedMotion ? 1 : 0;
-            cell.state = reducedMotion ? nextVal : cell.from;
-            cell.sounded = reducedMotion;
-          } else {
-            let norm = 0;
-            if (mode === 'top') {
-              norm = y / Math.max(1, rows - 1) + (x / Math.max(1, cols - 1)) * 0.12;
-            } else if (mode === 'left') {
-              norm = x / Math.max(1, cols - 1) + (y / Math.max(1, rows - 1)) * 0.12;
-            } else if (mode === 'diag') {
-              norm = (x / Math.max(1, cols - 1) + y / Math.max(1, rows - 1)) * 0.5;
-            } else if (mode === 'radial') {
-              norm = Math.hypot(x - cx, y - cy) / maxDist;
-            } else if (mode === 'random') {
-              norm = Math.random();
-            }
-            const jitter = this.cellJitter[idx];
-            cell.delay = Math.max(0, norm * totalSpan + jitter);
-            cell.progress = 0;
-            cell.sounded = false;
-          }
+        if (this.cells[idx].target !== nextVal) {
+          changed.push({ idx, x, y, nextVal });
         }
       }
     }
+    if (changed.length === 0) return 0;
+
+    // Normalize spatial bounds of changed dots so the scan wave doesn't waste time on empty margins
+    let minX = cols, maxX = 0, minY = rows, maxY = 0;
+    for (const c of changed) {
+      if (c.x < minX) minX = c.x;
+      if (c.x > maxX) maxX = c.x;
+      if (c.y < minY) minY = c.y;
+      if (c.y > maxY) maxY = c.y;
+    }
+    const spanX = Math.max(1, maxX - minX);
+    const spanY = Math.max(1, maxY - minY);
+
+    for (let k = 0; k < changed.length; k++) {
+      const { idx, x, y, nextVal } = changed[k];
+      const cell = this.cells[idx];
+      cell.from = cell.progress >= 0.5 ? cell.target : cell.from;
+      cell.target = nextVal;
+
+      if (reducedMotion || mode === 'instant') {
+        cell.delay = reducedMotion ? 0 : Math.abs(this.cellJitter[idx]) * 0.4;
+        cell.progress = reducedMotion ? 1 : 0;
+        cell.state = reducedMotion ? nextVal : cell.from;
+        cell.sounded = reducedMotion;
+      } else {
+        let norm = 0;
+        if (mode === 'top') {
+          // Row-by-row from top to bottom with slight left-to-right ripple inside each row
+          norm = ((y - minY) / spanY) * 0.88 + ((x - minX) / spanX) * 0.12;
+        } else if (mode === 'serial') {
+          // Strictly one-by-one raster scan across changed dots
+          norm = k / Math.max(1, changed.length - 1);
+        } else if (mode === 'left') {
+          norm = ((x - minX) / spanX) * 0.88 + ((y - minY) / spanY) * 0.12;
+        } else if (mode === 'diag') {
+          norm = (((x - minX) / spanX) + ((y - minY) / spanY)) * 0.5;
+        } else if (mode === 'radial') {
+          norm = Math.hypot(x - cx, y - cy) / maxDist;
+        } else if (mode === 'random') {
+          norm = Math.random();
+        }
+        const jitter = this.cellJitter[idx] * 0.65;
+        cell.delay = Math.max(0, norm * totalSpan + jitter);
+        cell.progress = 0;
+        cell.sounded = false;
+      }
+    }
+
     this.needsRender = true;
-    return changedCount;
+    return changed.length;
   }
 
   /**
@@ -425,7 +449,7 @@ export class FlipDotEngine {
   }
 
   _step(dt) {
-    const flipDuration = 0.16 / Math.max(0.25, this.config.speed);
+    const flipDuration = 0.24 / Math.max(0.25, this.config.speed);
     let anyActive = false;
 
     for (let i = 0; i < this.cells.length; i++) {
@@ -556,16 +580,17 @@ export class FlipDotEngine {
         ctx.save();
         ctx.translate(cx, cy);
 
-        // Apply rotation axis transform
+        // Apply rotation axis transform with subtle pop-out scale during mid-flip
+        const lift = (p < 1 && cell.delay <= 0) ? 1 + sinA * 0.14 : 1;
         if (axis === 'diagonal') {
           ctx.rotate(-Math.PI / 4);
-          ctx.scale(1, Math.max(0.06, cosA));
+          ctx.scale(lift, Math.max(0.06, cosA) * lift);
           ctx.rotate(Math.PI / 4);
         } else if (axis === 'vertical') {
-          ctx.scale(Math.max(0.06, cosA), 1);
+          ctx.scale(Math.max(0.06, cosA) * lift, lift);
         } else {
           // horizontal (top-to-bottom flip like road sign video)
-          ctx.scale(1, Math.max(0.06, cosA));
+          ctx.scale(lift, Math.max(0.06, cosA) * lift);
         }
 
         // Subtle cast shadow inside cavity while mid-flip

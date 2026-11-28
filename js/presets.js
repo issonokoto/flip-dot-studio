@@ -66,17 +66,17 @@ shape grid
 axis horizontal
 color #1652d8 #edf0f5 #111318
 wave top
-speed 1.15
+speed 1.0
 text "80" scale=0.92
-wait 1.1
+wait 1.5
 text "50" scale=0.92
-wait 1.1
+wait 1.5
 text "30" scale=0.92
-wait 1.1
+wait 1.5
 text "40" scale=0.92
-wait 1.1
+wait 1.5
 text "80" scale=0.92
-wait 1.2`,
+wait 1.5`,
   },
   kanjiStation: {
     name: '漢字・行先案内板',
