@@ -61,20 +61,46 @@
         <!-- Tab 1: Text & Motion -->
         <div class="tab-panel is-active" id="tab-text" role="tabpanel">
           <div class="control-group">
-            <label class="field-label" for="textInput">表示テキスト（漢字・改行対応）</label>
-            <textarea id="textInput" class="text-input" rows="3" placeholder="例: 80 や 東京&#10;渋谷">80</textarea>
+            <label class="field-label" for="textInput">切り替え文字を追加（漢字・改行対応）</label>
+            <textarea id="textInput" class="text-input" rows="2" placeholder="例: 80 や 東京&#10;渋谷"></textarea>
             <div class="row-actions">
-              <button type="button" id="applyTextBtn" class="btn btn-primary">パタパタ表示</button>
-              <select id="quickWordSelect" class="select-input" aria-label="サンプル文字">
-                <option value="">サンプル文字を選ぶ…</option>
-                <option value="80">80（速度標識）</option>
-                <option value="50">50（速度標識）</option>
-                <option value="東京">東京（漢字）</option>
-                <option value="新大阪">新大阪（漢字）</option>
-                <option value="磁気&#10;反転">磁気 / 反転（2行）</option>
-                <option value="出発&#10;進行">出発 / 進行（2行）</option>
-                <option value="OPEN">OPEN</option>
-              </select>
+              <button type="button" id="addSeqBtn" class="btn btn-primary">リストに追加</button>
+              <button type="button" id="applyTextBtn" class="btn btn-secondary">今すぐ表示</button>
+            </div>
+            <select id="quickWordSelect" class="select-input" aria-label="サンプル文字を追加">
+              <option value="">サンプルセット・文字を入れる…</option>
+              <option value="__SET_SPEED__">セット: 速度標識（80 → 50 → 30 → 40）</option>
+              <option value="__SET_STATION__">セット: 漢字駅名（東京 → 新大阪 → 京都 → 発車）</option>
+              <option value="__SET_KANJI__">セット: 漢字2行（磁気/反転 → パタ/パタ → 漢字/対応）</option>
+              <option value="東京">文字を追加: 東京</option>
+              <option value="新大阪">文字を追加: 新大阪</option>
+              <option value="磁気&#10;反転">文字を追加: 磁気 / 反転</option>
+            </select>
+          </div>
+
+          <div class="control-group">
+            <div class="slider-head">
+              <span class="field-label">切り替えリスト（クリックで即切替）</span>
+              <span class="slider-val" id="seqCountLabel">4件</span>
+            </div>
+            <ul class="seq-list" id="seqList" aria-label="切り替え文字リスト"></ul>
+            <div class="row-actions">
+              <button type="button" id="playSeqBtn" class="btn btn-primary btn-grow">順番に切り替え再生</button>
+              <label class="switch-inline">
+                <input type="checkbox" id="seqLoopCheck" checked />
+                <span>ループ</span>
+              </label>
+            </div>
+            <div class="slider-field">
+              <div class="slider-head">
+                <label class="field-label" for="seqIntervalRange">切り替え間隔</label>
+                <span class="slider-val" id="seqIntervalVal">1.6秒</span>
+              </div>
+              <input type="range" id="seqIntervalRange" min="0.6" max="5.0" step="0.1" value="1.6" />
+            </div>
+            <div class="row-actions">
+              <button type="button" id="recordSeqBtn" class="btn btn-record btn-grow">この切り替えを動画保存</button>
+              <button type="button" id="toCodeBtn" class="btn btn-ghost">コード化</button>
             </div>
           </div>
 

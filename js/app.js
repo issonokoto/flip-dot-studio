@@ -21,8 +21,17 @@ const els = {
   pngBtn: document.getElementById('pngBtn'),
 
   textInput: document.getElementById('textInput'),
+  addSeqBtn: document.getElementById('addSeqBtn'),
   applyTextBtn: document.getElementById('applyTextBtn'),
   quickWordSelect: document.getElementById('quickWordSelect'),
+  seqList: document.getElementById('seqList'),
+  seqCountLabel: document.getElementById('seqCountLabel'),
+  playSeqBtn: document.getElementById('playSeqBtn'),
+  seqLoopCheck: document.getElementById('seqLoopCheck'),
+  seqIntervalRange: document.getElementById('seqIntervalRange'),
+  seqIntervalVal: document.getElementById('seqIntervalVal'),
+  recordSeqBtn: document.getElementById('recordSeqBtn'),
+  toCodeBtn: document.getElementById('toCodeBtn'),
   waveSelect: document.getElementById('waveSelect'),
   axisSelect: document.getElementById('axisSelect'),
   speedRange: document.getElementById('speedRange'),
@@ -161,13 +170,192 @@ els.audioToggle.addEventListener('change', () => {
   audio.setEnabled(els.audioToggle.checked);
 });
 
+// Sequence Playlist state & UI
+const seqState = {
+  items: ['80', '50', '30', '40'],
+  activeIndex: 0,
+  playing: false,
+  timerId: null,
+};
+
+function getActiveText() {
+  const typed = els.textInput.value;
+  if (typed.trim()) return typed;
+  return seqState.items[seqState.activeIndex] ?? seqState.items[0] ?? '80';
+}
+
+function renderSeqList() {
+  els.seqList.innerHTML = '';
+  els.seqCountLabel.textContent = `${seqState.items.length}件`;
+
+  if (seqState.items.length === 0) {
+    const empty = document.createElement('li');
+    empty.className = 'seq-empty';
+    empty.textContent = '上の入力欄から文字を追加してください';
+    els.seqList.appendChild(empty);
+    return;
+  }
+
+  seqState.items.forEach((text, i) => {
+    const li = document.createElement('li');
+    li.className = 'seq-item' + (i === seqState.activeIndex ? ' is-current' : '');
+
+    const idx = document.createElement('span');
+    idx.className = 'seq-idx';
+    idx.textContent = String(i + 1);
+
+    const pick = document.createElement('button');
+    pick.type = 'button';
+    pick.className = 'seq-pick';
+    pick.textContent = text.replace(/\n/g, ' / ');
+    pick.title = 'クリックしてこの文字へ切り替え';
+    pick.addEventListener('click', () => {
+      stopSequence();
+      runner.stop();
+      audio.ensureContext();
+      seqState.activeIndex = i;
+      renderSeqList();
+      engine.setText(seqState.items[i]);
+    });
+
+    const up = document.createElement('button');
+    up.type = 'button';
+    up.className = 'seq-act';
+    up.textContent = '↑';
+    up.title = '上へ移動';
+    up.disabled = i === 0;
+    up.addEventListener('click', () => {
+      if (i === 0) return;
+      [seqState.items[i - 1], seqState.items[i]] = [seqState.items[i], seqState.items[i - 1]];
+      if (seqState.activeIndex === i) seqState.activeIndex = i - 1;
+      else if (seqState.activeIndex === i - 1) seqState.activeIndex = i;
+      renderSeqList();
+    });
+
+    const down = document.createElement('button');
+    down.type = 'button';
+    down.className = 'seq-act';
+    down.textContent = '↓';
+    down.title = '下へ移動';
+    down.disabled = i === seqState.items.length - 1;
+    down.addEventListener('click', () => {
+      if (i >= seqState.items.length - 1) return;
+      [seqState.items[i + 1], seqState.items[i]] = [seqState.items[i], seqState.items[i + 1]];
+      if (seqState.activeIndex === i) seqState.activeIndex = i + 1;
+      else if (seqState.activeIndex === i + 1) seqState.activeIndex = i;
+      renderSeqList();
+    });
+
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'seq-act seq-act-del';
+    del.textContent = '×';
+    del.title = '削除';
+    del.addEventListener('click', () => {
+      seqState.items.splice(i, 1);
+      if (seqState.activeIndex >= seqState.items.length) {
+        seqState.activeIndex = Math.max(0, seqState.items.length - 1);
+      }
+      if (seqState.items.length === 0) stopSequence();
+      renderSeqList();
+    });
+
+    li.append(idx, pick, up, down, del);
+    els.seqList.appendChild(li);
+  });
+}
+
+function stopSequence() {
+  seqState.playing = false;
+  if (seqState.timerId !== null) {
+    clearTimeout(seqState.timerId);
+    seqState.timerId = null;
+  }
+  els.playSeqBtn.textContent = '順番に切り替え再生';
+}
+
+function startSequence(startFromFirst = false) {
+  if (seqState.items.length === 0) return;
+  runner.stop();
+  stopSequence();
+  audio.ensureContext();
+  seqState.playing = true;
+  els.playSeqBtn.textContent = '切り替え停止';
+
+  let idx = startFromFirst ? 0 : (seqState.activeIndex + 1) % seqState.items.length;
+
+  const step = () => {
+    if (!seqState.playing || seqState.items.length === 0) return;
+    seqState.activeIndex = idx;
+    renderSeqList();
+    engine.setText(seqState.items[idx]);
+
+    const nextIdx = idx + 1;
+    const intervalMs = Math.round((parseFloat(els.seqIntervalRange.value) || 1.6) * 1000);
+    if (nextIdx < seqState.items.length) {
+      idx = nextIdx;
+      seqState.timerId = setTimeout(step, intervalMs);
+    } else if (els.seqLoopCheck.checked) {
+      idx = 0;
+      seqState.timerId = setTimeout(step, intervalMs);
+    } else {
+      seqState.timerId = setTimeout(() => {
+        stopSequence();
+      }, intervalMs);
+    }
+  };
+
+  step();
+}
+
+function buildScriptFromSequence() {
+  const c = engine.config;
+  const interval = parseFloat(els.seqIntervalRange.value) || 1.6;
+  const lines = [
+    '# 切り替えリストから生成',
+    `frame ${c.frame}`,
+    `shape ${c.shape}`,
+    `axis ${c.axis}`,
+    `color ${c.onColor} ${c.offColor} ${c.frameColor} ${c.bgColor}`,
+    `wave ${c.wave}`,
+    `speed ${c.speed}`,
+  ];
+  for (const item of seqState.items) {
+    const escaped = item.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n');
+    lines.push(`text "${escaped}" scale=${c.textScale}`);
+    lines.push(`wait ${interval}`);
+  }
+  return lines.join('\n');
+}
+
+function addTextToSequence(raw) {
+  const val = String(raw ?? '').trim();
+  if (!val) return;
+  audio.ensureContext();
+  seqState.items.push(val);
+  seqState.activeIndex = seqState.items.length - 1;
+  renderSeqList();
+  engine.setText(val);
+}
+
 // Text & Motion events
 function renderCurrentText(waveOverride = null) {
   audio.ensureContext();
-  engine.setText(els.textInput.value, { wave: waveOverride });
+  engine.setText(getActiveText(), { wave: waveOverride });
 }
 
+els.addSeqBtn.addEventListener('click', () => {
+  const val = els.textInput.value.trim();
+  if (!val) return;
+  stopSequence();
+  runner.stop();
+  addTextToSequence(val);
+  els.textInput.value = '';
+  els.textInput.focus();
+});
+
 els.applyTextBtn.addEventListener('click', () => {
+  stopSequence();
   runner.stop();
   renderCurrentText();
 });
@@ -175,16 +363,65 @@ els.applyTextBtn.addEventListener('click', () => {
 els.textInput.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
     e.preventDefault();
-    runner.stop();
-    renderCurrentText();
+    const val = els.textInput.value.trim();
+    if (val) {
+      stopSequence();
+      runner.stop();
+      addTextToSequence(val);
+      els.textInput.value = '';
+    }
   }
 });
 
+els.playSeqBtn.addEventListener('click', () => {
+  if (seqState.playing) {
+    stopSequence();
+  } else {
+    startSequence(false);
+  }
+});
+
+els.seqIntervalRange.addEventListener('input', () => {
+  els.seqIntervalVal.textContent = `${parseFloat(els.seqIntervalRange.value).toFixed(1)}秒`;
+});
+
+els.toCodeBtn.addEventListener('click', () => {
+  if (seqState.items.length === 0) return;
+  els.scriptInput.value = buildScriptFromSequence();
+  document.querySelector('.tab-btn[data-tab="code"]')?.click();
+  els.scriptStatus.textContent = '切り替えリストをコードに変換しました';
+});
+
+els.recordSeqBtn.addEventListener('click', () => {
+  if (seqState.items.length === 0) return;
+  stopSequence();
+  els.scriptInput.value = buildScriptFromSequence();
+  recordScriptToVideo();
+});
+
 els.quickWordSelect.addEventListener('change', () => {
-  if (!els.quickWordSelect.value) return;
+  const v = els.quickWordSelect.value;
+  if (!v) return;
+  stopSequence();
   runner.stop();
-  els.textInput.value = els.quickWordSelect.value;
-  renderCurrentText();
+  if (v === '__SET_SPEED__') {
+    seqState.items = ['80', '50', '30', '40'];
+    seqState.activeIndex = 0;
+    renderSeqList();
+    startSequence(true);
+  } else if (v === '__SET_STATION__') {
+    seqState.items = ['東京', '新大阪', '京都', '発車'];
+    seqState.activeIndex = 0;
+    renderSeqList();
+    startSequence(true);
+  } else if (v === '__SET_KANJI__') {
+    seqState.items = ['磁気\n反転', 'パタ\nパタ', '漢字\n対応'];
+    seqState.activeIndex = 0;
+    renderSeqList();
+    startSequence(true);
+  } else {
+    addTextToSequence(v);
+  }
   els.quickWordSelect.value = '';
 });
 
@@ -361,6 +598,7 @@ els.invertBtn.addEventListener('click', () => {
 
 els.clearBtn.addEventListener('click', () => {
   audio.ensureContext();
+  stopSequence();
   runner.stop();
   engine.clear();
 });
@@ -411,6 +649,7 @@ els.stopScriptBtn.addEventListener('click', () => {
 
 els.quickDemoBtn.addEventListener('click', () => {
   audio.ensureContext();
+  stopSequence();
   els.scriptInput.value = SAMPLE_SCRIPTS.speedSign.code;
   els.sampleScriptSelect.value = 'speedSign';
   runCurrentScript();
@@ -569,6 +808,19 @@ window.flipdot = {
   invert(wave) {
     return engine.invert(wave);
   },
+  setSequence(items = []) {
+    stopSequence();
+    seqState.items = items.map((s) => String(s));
+    seqState.activeIndex = 0;
+    renderSeqList();
+    if (seqState.items.length > 0) engine.setText(seqState.items[0]);
+  },
+  playSequence() {
+    startSequence(true);
+  },
+  stopSequence() {
+    stopSequence();
+  },
   runScript(code, opts = {}) {
     els.scriptInput.value = code;
     return runner.run(code, opts);
@@ -603,11 +855,12 @@ function applyUrlParams() {
 
 // Start engine & initial display once fonts are ready
 applyUrlParams();
+renderSeqList();
 syncControlsFromConfig();
 engine.start();
 
 const bootRender = () => {
-  engine.setText(els.textInput.value, { wave: 'top' });
+  engine.setText(getActiveText(), { wave: 'top' });
 };
 
 if (document.fonts && document.fonts.ready) {
