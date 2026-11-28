@@ -1,6 +1,6 @@
 import { Muxer, ArrayBufferTarget } from './vendor/mp4-muxer.js';
-import { FlipDotEngine, decodeMatrixHex, decodeColorGrid } from './engine.js?v=20261128g';
-import { parseFlipScript } from './script-runner.js?v=20261128g';
+import { FlipDotEngine, decodeMatrixHex, decodeColorGrid } from './engine.js?v=20261128h';
+import { parseFlipScript } from './script-runner.js?v=20261128h';
 
 export function isOfflineMp4Supported() {
   return typeof VideoEncoder !== 'undefined' && typeof VideoFrame !== 'undefined';
@@ -49,78 +49,74 @@ async function isAacAudioSupported(sampleRate = 48000, channels = 1) {
 }
 
 /**
- * Synthesize flip-dot clatter offline using OfflineAudioContext at exact flip timestamps.
+ * Synthesize soft, dry flip-dot taps offline using OfflineAudioContext at exact flip timestamps.
  */
 async function renderOfflineAudioBuffer(flipTimes, durationSec, sampleRate = 48000) {
   const totalSamples = Math.max(sampleRate, Math.ceil(durationSec * sampleRate));
   const oac = new OfflineAudioContext(1, totalSamples, sampleRate);
 
   const master = oac.createGain();
-  master.gain.value = 0.55;
+  master.gain.value = 0.52;
+
+  const warmth = oac.createBiquadFilter();
+  warmth.type = 'lowpass';
+  warmth.frequency.value = 2600;
+  warmth.Q.value = 0.7;
 
   const comp = oac.createDynamicsCompressor();
-  comp.threshold.value = -16;
-  comp.knee.value = 18;
-  comp.ratio.value = 8;
-  comp.attack.value = 0.002;
-  comp.release.value = 0.08;
+  comp.threshold.value = -22;
+  comp.knee.value = 24;
+  comp.ratio.value = 10;
+  comp.attack.value = 0.004;
+  comp.release.value = 0.12;
 
-  master.connect(comp);
+  master.connect(warmth);
+  warmth.connect(comp);
   comp.connect(oac.destination);
 
-  // Pre-build short noise burst
-  const nLen = Math.floor(sampleRate * 0.045);
+  const nLen = Math.floor(sampleRate * 0.022);
   const noiseBuf = oac.createBuffer(1, nLen, sampleRate);
   const data = noiseBuf.getChannelData(0);
   for (let i = 0; i < nLen; i++) {
-    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sampleRate * 0.008));
+    const attack = Math.min(1, i / (sampleRate * 0.0008));
+    const decay = Math.exp(-i / (sampleRate * 0.0042));
+    data[i] = (Math.random() * 2 - 1) * attack * decay;
   }
 
-  // Throttle dense clicks slightly to match real-time acoustic clarity
   let lastT = -1;
   let burst = 0;
   for (const t of flipTimes) {
-    if (t >= durationSec - 0.02) continue;
-    if (t - lastT < 0.011) {
-      burst++;
-      if (burst % 3 !== 0) continue;
-    } else {
-      burst = 0;
+    if (t >= durationSec - 0.025) continue;
+    const dt = t - lastT;
+    const minGap = 0.026 + Math.random() * 0.012;
+    if (dt < minGap) {
+      burst = Math.min(20, burst + 1);
+      continue;
     }
+    burst = dt > 0.08 ? 0 : Math.max(0, burst - 1);
     lastT = t;
+
+    const jitterT = Math.min(durationSec - 0.024, t + Math.random() * 0.004);
+    const densityAtten = 1 / (1 + burst * 0.09);
 
     const src = oac.createBufferSource();
     src.buffer = noiseBuf;
 
     const filter = oac.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.value = 1400 + Math.random() * 1400;
-    filter.Q.value = 1.6 + Math.random() * 1.2;
+    filter.frequency.value = 680 + Math.random() * 680;
+    filter.Q.value = 0.9 + Math.random() * 0.6;
 
     const env = oac.createGain();
-    const amp = 0.14 + Math.random() * 0.1;
-    env.gain.setValueAtTime(amp, t);
-    env.gain.exponentialRampToValueAtTime(0.001, t + 0.028);
+    const amp = (0.11 + Math.random() * 0.05) * densityAtten;
+    env.gain.setValueAtTime(amp, jitterT);
+    env.gain.exponentialRampToValueAtTime(0.0008, jitterT + 0.018);
 
     src.connect(filter);
     filter.connect(env);
     env.connect(master);
-    src.start(t);
-    src.stop(t + 0.042);
-
-    const osc = oac.createOscillator();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(260 + Math.random() * 160, t);
-    osc.frequency.exponentialRampToValueAtTime(95, t + 0.018);
-
-    const oscEnv = oac.createGain();
-    oscEnv.gain.setValueAtTime(amp * 0.38, t);
-    oscEnv.gain.exponentialRampToValueAtTime(0.001, t + 0.02);
-
-    osc.connect(oscEnv);
-    oscEnv.connect(master);
-    osc.start(t);
-    osc.stop(t + 0.022);
+    src.start(jitterT);
+    src.stop(jitterT + 0.022);
   }
 
   return oac.startRendering();

@@ -1,9 +1,9 @@
-import { FlipDotEngine, encodeMatrixHex, encodeColorGrid } from './engine.js?v=20261128g';
-import { FlipAudioEngine } from './audio.js?v=20261128g';
-import { FlipScriptRunner } from './script-runner.js?v=20261128g';
-import { FlipVideoRecorder } from './recorder.js?v=20261128g';
-import { exportScriptToMp4, isOfflineMp4Supported } from './offline-exporter.js?v=20261128g';
-import { SIZE_PRESETS, COLOR_PRESETS, SAMPLE_SCRIPTS } from './presets.js?v=20261128g';
+import { FlipDotEngine, encodeMatrixHex, encodeColorGrid } from './engine.js?v=20261128h';
+import { FlipAudioEngine } from './audio.js?v=20261128h';
+import { FlipScriptRunner } from './script-runner.js?v=20261128h';
+import { FlipVideoRecorder } from './recorder.js?v=20261128h';
+import { exportScriptToMp4, isOfflineMp4Supported } from './offline-exporter.js?v=20261128h';
+import { SIZE_PRESETS, COLOR_PRESETS, SAMPLE_SCRIPTS } from './presets.js?v=20261128h';
 
 const canvas = document.getElementById('flipdotCanvas');
 const audio = new FlipAudioEngine();
