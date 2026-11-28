@@ -1,9 +1,9 @@
-import { FlipDotEngine } from './engine.js';
-import { FlipAudioEngine } from './audio.js';
-import { FlipScriptRunner } from './script-runner.js';
-import { FlipVideoRecorder } from './recorder.js';
-import { exportScriptToMp4, isOfflineMp4Supported } from './offline-exporter.js';
-import { SIZE_PRESETS, COLOR_PRESETS, SAMPLE_SCRIPTS } from './presets.js';
+import { FlipDotEngine } from './engine.js?v=20261128';
+import { FlipAudioEngine } from './audio.js?v=20261128';
+import { FlipScriptRunner } from './script-runner.js?v=20261128';
+import { FlipVideoRecorder } from './recorder.js?v=20261128';
+import { exportScriptToMp4, isOfflineMp4Supported } from './offline-exporter.js?v=20261128';
+import { SIZE_PRESETS, COLOR_PRESETS, SAMPLE_SCRIPTS } from './presets.js?v=20261128';
 
 const canvas = document.getElementById('flipdotCanvas');
 const audio = new FlipAudioEngine();
