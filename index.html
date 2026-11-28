@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=Noto+Sans+JP:wght@500;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261128b" />
+  <link rel="stylesheet" href="./styles.css?v=20261128c" />
 </head>
 <body>
   <div class="app-shell">
@@ -43,6 +43,7 @@
               <label><input type="radio" name="paintMode" value="draw" checked /><span>描く</span></label>
               <label><input type="radio" name="paintMode" value="erase" /><span>消す</span></label>
             </div>
+            <button type="button" id="captureBoardBtn" class="btn btn-primary">今の盤面を登録</button>
             <button type="button" id="invertBtn" class="btn btn-ghost">反転</button>
             <button type="button" id="clearBtn" class="btn btn-ghost">消去</button>
             <button type="button" id="pngBtn" class="btn btn-ghost">PNG保存</button>
@@ -340,6 +341,6 @@ invert / clear / fill</pre>
     </main>
   </div>
 
-  <script type="module" src="./js/app.js?v=20261128b"></script>
+  <script type="module" src="./js/app.js?v=20261128c"></script>
 </body>
 </html>

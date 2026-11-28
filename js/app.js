@@ -1,9 +1,9 @@
-import { FlipDotEngine } from './engine.js?v=20261128';
-import { FlipAudioEngine } from './audio.js?v=20261128';
-import { FlipScriptRunner } from './script-runner.js?v=20261128';
-import { FlipVideoRecorder } from './recorder.js?v=20261128';
-import { exportScriptToMp4, isOfflineMp4Supported } from './offline-exporter.js?v=20261128';
-import { SIZE_PRESETS, COLOR_PRESETS, SAMPLE_SCRIPTS } from './presets.js?v=20261128';
+import { FlipDotEngine, encodeMatrixHex } from './engine.js?v=20261128c';
+import { FlipAudioEngine } from './audio.js?v=20261128c';
+import { FlipScriptRunner } from './script-runner.js?v=20261128c';
+import { FlipVideoRecorder } from './recorder.js?v=20261128c';
+import { exportScriptToMp4, isOfflineMp4Supported } from './offline-exporter.js?v=20261128c';
+import { SIZE_PRESETS, COLOR_PRESETS, SAMPLE_SCRIPTS } from './presets.js?v=20261128c';
 
 const canvas = document.getElementById('flipdotCanvas');
 const audio = new FlipAudioEngine();
@@ -17,6 +17,7 @@ const els = {
   headerRecordBtn: document.getElementById('headerRecordBtn'),
   headerRecordLabel: document.getElementById('headerRecordLabel'),
   stageMeta: document.getElementById('stageMeta'),
+  captureBoardBtn: document.getElementById('captureBoardBtn'),
   invertBtn: document.getElementById('invertBtn'),
   clearBtn: document.getElementById('clearBtn'),
   pngBtn: document.getElementById('pngBtn'),
@@ -190,16 +191,37 @@ const SEQ_WAVE_OPTIONS = [
 ];
 
 function normalizeSeqItem(entry) {
-  if (typeof entry === 'string') return { text: entry, wave: '' };
-  return { text: String(entry?.text ?? ''), wave: String(entry?.wave ?? '') };
+  if (typeof entry === 'string') return { type: 'text', text: entry, wave: '' };
+  if (entry?.type === 'matrix') {
+    return {
+      type: 'matrix',
+      label: String(entry.label || '手描き'),
+      matrix: entry.matrix,
+      cols: entry.cols,
+      rows: entry.rows,
+      wave: String(entry.wave ?? ''),
+    };
+  }
+  return { type: 'text', text: String(entry?.text ?? ''), wave: String(entry?.wave ?? '') };
+}
+
+let handDrawnCounter = 1;
+
+function applySeqItem(item) {
+  if (!item) return;
+  if (item.type === 'matrix') {
+    engine.applySavedMatrix(item.matrix, item.cols, item.rows, item.wave || null);
+  } else {
+    engine.setText(item.text, { wave: item.wave || null });
+  }
 }
 
 const seqState = {
   items: [
-    { text: '東京', wave: 'top' },
-    { text: '新大阪', wave: 'left' },
-    { text: '京都\n特急', wave: 'diag' },
-    { text: '発車', wave: 'radial' },
+    { type: 'text', text: '東京', wave: 'top' },
+    { type: 'text', text: '新大阪', wave: 'left' },
+    { type: 'text', text: '京都\n特急', wave: 'diag' },
+    { type: 'text', text: '発車', wave: 'radial' },
   ],
   activeIndex: 0,
   playing: false,
@@ -210,7 +232,7 @@ function getActiveText() {
   const typed = els.textInput.value;
   if (typed.trim()) return typed;
   const cur = seqState.items[seqState.activeIndex] ?? seqState.items[0];
-  return cur ? cur.text : '東京';
+  return cur && cur.type !== 'matrix' ? cur.text : '東京';
 }
 
 function renderSeqList() {
@@ -236,15 +258,17 @@ function renderSeqList() {
     const pick = document.createElement('button');
     pick.type = 'button';
     pick.className = 'seq-pick';
-    pick.textContent = item.text.replace(/\n/g, ' / ');
-    pick.title = 'クリックしてこの文字へ切り替え';
+    pick.textContent = item.type === 'matrix'
+      ? `[絵] ${item.label}`
+      : item.text.replace(/\n/g, ' / ');
+    pick.title = 'クリックしてこの盤面へ切り替え';
     pick.addEventListener('click', () => {
       stopSequence();
       runner.stop();
       audio.ensureContext();
       seqState.activeIndex = i;
       renderSeqList();
-      engine.setText(item.text, { wave: item.wave || null });
+      applySeqItem(item);
     });
 
     const waveSel = document.createElement('select');
@@ -333,7 +357,7 @@ function startSequence(startFromFirst = false) {
     seqState.activeIndex = idx;
     const item = seqState.items[idx];
     renderSeqList();
-    engine.setText(item.text, { wave: item.wave || null });
+    applySeqItem(item);
 
     const nextIdx = idx + 1;
     const intervalMs = Math.round((parseFloat(els.seqIntervalRange.value) || 1.6) * 1000);
@@ -366,9 +390,14 @@ function buildScriptFromSequence() {
     `speed ${c.speed}`,
   ];
   for (const item of seqState.items) {
-    const escaped = item.text.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n');
     const waveAttr = item.wave ? ` wave=${item.wave}` : '';
-    lines.push(`text "${escaped}" scale=${c.textScale}${waveAttr}`);
+    if (item.type === 'matrix') {
+      const hex = encodeMatrixHex(item.matrix);
+      lines.push(`bitmap ${item.cols}x${item.rows} ${hex}${waveAttr}`);
+    } else {
+      const escaped = item.text.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n');
+      lines.push(`text "${escaped}" scale=${c.textScale}${waveAttr}`);
+    }
     lines.push(`wait ${interval}`);
   }
   return lines.join('\n');
@@ -378,11 +407,30 @@ function addTextToSequence(raw, wave = '') {
   const val = String(raw ?? '').trim();
   if (!val) return;
   audio.ensureContext();
-  const entry = { text: val, wave };
+  const entry = { type: 'text', text: val, wave };
   seqState.items.push(entry);
   seqState.activeIndex = seqState.items.length - 1;
   renderSeqList();
-  engine.setText(entry.text, { wave: entry.wave || null });
+  applySeqItem(entry);
+}
+
+function addCurrentBoardToSequence(customLabel = '') {
+  audio.ensureContext();
+  const label = String(customLabel || '').trim() || `手描き #${handDrawnCounter++}`;
+  const entry = {
+    type: 'matrix',
+    label,
+    matrix: engine.getMatrix(),
+    cols: engine.config.cols,
+    rows: engine.config.rows,
+    wave: '',
+  };
+  seqState.items.push(entry);
+  seqState.activeIndex = seqState.items.length - 1;
+  renderSeqList();
+  // Scroll playlist to bottom so the newly registered item is visible
+  els.seqList.scrollTop = els.seqList.scrollHeight;
+  return entry;
 }
 
 // Text & Motion events
@@ -738,6 +786,14 @@ canvas.addEventListener('pointercancel', () => {
 });
 
 // Quick stage tools
+els.captureBoardBtn.addEventListener('click', () => {
+  stopSequence();
+  runner.stop();
+  const label = els.textInput.value.trim();
+  addCurrentBoardToSequence(label);
+  if (label) els.textInput.value = '';
+});
+
 els.invertBtn.addEventListener('click', () => {
   audio.ensureContext();
   engine.invert();
@@ -965,9 +1021,11 @@ window.flipdot = {
     seqState.activeIndex = 0;
     renderSeqList();
     if (seqState.items.length > 0) {
-      const first = seqState.items[0];
-      engine.setText(first.text, { wave: first.wave || null });
+      applySeqItem(seqState.items[0]);
     }
+  },
+  addCurrentBoard(label = '') {
+    return addCurrentBoardToSequence(label);
   },
   playSequence() {
     startSequence(true);

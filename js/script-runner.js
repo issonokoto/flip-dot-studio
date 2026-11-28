@@ -1,3 +1,5 @@
+import { decodeMatrixHex } from './engine.js';
+
 /**
  * Simple line-based DSL ("FlipScript") runner for controlling the Flip-Dot Display.
  *
@@ -204,6 +206,15 @@ export class FlipScriptRunner {
             const h = parseInt(args[3], 10) || 1;
             const v = args[4] === undefined ? 1 : parseInt(args[4], 10);
             this.engine.drawRect(x, y, w, h, v);
+          } else if (cmd === 'bitmap') {
+            const dim = String(args[0] || '').split('x');
+            const c = parseInt(dim[0], 10);
+            const r = parseInt(dim[1], 10);
+            const hex = args[1] || '';
+            if (c > 0 && r > 0 && hex) {
+              const mat = decodeMatrixHex(hex, c * r);
+              this.engine.applySavedMatrix(mat, c, r, opts.wave || null);
+            }
           } else if (cmd === 'loop') {
             loop = true;
           }

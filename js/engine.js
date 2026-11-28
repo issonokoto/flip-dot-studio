@@ -30,6 +30,33 @@ function mixRgb(a, b, t) {
   return `rgb(${Math.round(a.r + (b.r - a.r) * t)}, ${Math.round(a.g + (b.g - a.g) * t)}, ${Math.round(a.b + (b.b - a.b) * t)})`;
 }
 
+export function encodeMatrixHex(matrix) {
+  let hex = '';
+  for (let i = 0; i < matrix.length; i += 4) {
+    const nibble =
+      ((matrix[i] ? 1 : 0) << 3) |
+      ((matrix[i + 1] ? 1 : 0) << 2) |
+      ((matrix[i + 2] ? 1 : 0) << 1) |
+      (matrix[i + 3] ? 1 : 0);
+    hex += nibble.toString(16);
+  }
+  return hex;
+}
+
+export function decodeMatrixHex(hex, total) {
+  const out = new Uint8Array(total);
+  const str = String(hex || '').trim();
+  for (let i = 0; i < str.length; i++) {
+    const nibble = parseInt(str[i], 16) || 0;
+    const base = i * 4;
+    if (base < total) out[base] = (nibble >> 3) & 1;
+    if (base + 1 < total) out[base + 1] = (nibble >> 2) & 1;
+    if (base + 2 < total) out[base + 2] = (nibble >> 1) & 1;
+    if (base + 3 < total) out[base + 3] = nibble & 1;
+  }
+  return out;
+}
+
 export class FlipDotEngine {
   constructor(canvas, audioEngine = null) {
     this.canvas = canvas;
@@ -194,6 +221,29 @@ export class FlipDotEngine {
       out[i] = this.cells[i].target;
     }
     return out;
+  }
+
+  /**
+   * Apply a saved matrix (even if captured at a different grid size) centered onto the current board.
+   */
+  applySavedMatrix(srcMatrix, srcCols, srcRows, waveOverride = null) {
+    const { cols, rows } = this.config;
+    if (srcCols === cols && srcRows === rows && srcMatrix.length === cols * rows) {
+      return this.applyMatrix(srcMatrix, waveOverride);
+    }
+    const dst = new Uint8Array(cols * rows);
+    const offX = Math.floor((cols - srcCols) / 2);
+    const offY = Math.floor((rows - srcRows) / 2);
+    for (let y = 0; y < srcRows; y++) {
+      const dy = y + offY;
+      if (dy < 0 || dy >= rows) continue;
+      for (let x = 0; x < srcCols; x++) {
+        const dx = x + offX;
+        if (dx < 0 || dx >= cols) continue;
+        dst[dy * cols + dx] = srcMatrix[y * srcCols + x] ? 1 : 0;
+      }
+    }
+    return this.applyMatrix(dst, waveOverride);
   }
 
   /**

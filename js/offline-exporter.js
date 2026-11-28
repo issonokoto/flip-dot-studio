@@ -1,5 +1,5 @@
 import { Muxer, ArrayBufferTarget } from './vendor/mp4-muxer.js';
-import { FlipDotEngine } from './engine.js';
+import { FlipDotEngine, decodeMatrixHex } from './engine.js';
 import { parseFlipScript } from './script-runner.js';
 
 export function isOfflineMp4Supported() {
@@ -173,6 +173,15 @@ function applyCommand(simEngine, item) {
     const h = parseInt(args[3], 10) || 1;
     const v = args[4] === undefined ? 1 : parseInt(args[4], 10);
     simEngine.drawRect(x, y, w, h, v);
+  } else if (cmd === 'bitmap') {
+    const dim = String(args[0] || '').split('x');
+    const c = parseInt(dim[0], 10);
+    const r = parseInt(dim[1], 10);
+    const hex = args[1] || '';
+    if (c > 0 && r > 0 && hex) {
+      const mat = decodeMatrixHex(hex, c * r);
+      simEngine.applySavedMatrix(mat, c, r, opts.wave || null);
+    }
   }
 }
 
