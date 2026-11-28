@@ -1,4 +1,4 @@
-import { decodeMatrixHex, decodeColorGrid } from './engine.js?v=20261128f';
+import { decodeMatrixHex, decodeColorGrid } from './engine.js?v=20261128g';
 
 /**
  * Simple line-based DSL ("FlipScript") runner for controlling the Flip-Dot Display.
@@ -139,7 +139,13 @@ export class FlipScriptRunner {
           const { cmd, args, opts } = item;
           if (cmd === 'wait' || cmd === 'sleep') {
             const sec = Math.max(0.05, Math.min(30, parseFloat(args[0]) || 1));
-            await sleep(sec * 1000);
+            const startMs = performance.now();
+            while (this.engine.hasActiveAnimations() && !signal.aborted) {
+              await sleep(50);
+            }
+            const elapsed = performance.now() - startMs;
+            const remMs = Math.max(350, sec * 1000 - elapsed);
+            await sleep(remMs);
           } else if (cmd === 'text') {
             const text = args.join(' ');
             const scale = opts.scale ? parseFloat(opts.scale) : undefined;

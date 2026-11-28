@@ -1,6 +1,6 @@
 import { Muxer, ArrayBufferTarget } from './vendor/mp4-muxer.js';
-import { FlipDotEngine, decodeMatrixHex, decodeColorGrid } from './engine.js?v=20261128f';
-import { parseFlipScript } from './script-runner.js?v=20261128f';
+import { FlipDotEngine, decodeMatrixHex, decodeColorGrid } from './engine.js?v=20261128g';
+import { parseFlipScript } from './script-runner.js?v=20261128g';
 
 export function isOfflineMp4Supported() {
   return typeof VideoEncoder !== 'undefined' && typeof VideoFrame !== 'undefined';
@@ -339,7 +339,9 @@ export async function exportScriptToMp4({
     if (signal?.aborted) throw new Error('ABORTED');
     if (item.cmd === 'wait' || item.cmd === 'sleep') {
       hadAnyWait = true;
-      const sec = Math.max(0.05, Math.min(30, parseFloat(item.args[0]) || 1));
+      const reqSec = Math.max(0.05, Math.min(30, parseFloat(item.args[0]) || 1));
+      const minNeededSec = simEngine.getRemainingAnimationTime() + 0.45;
+      const sec = Math.max(reqSec, minNeededSec);
       await renderFrames(Math.max(1, Math.round(sec * fps)));
     } else if (item.cmd === 'loop') {
       // ignore loop in finite offline export

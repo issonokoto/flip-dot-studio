@@ -666,6 +666,13 @@ export class FlipDotEngine {
     }
   }
 
+  hasActiveAnimations() {
+    for (let i = 0; i < this.cells.length; i++) {
+      if (this.cells[i].progress < 1) return true;
+    }
+    return false;
+  }
+
   getRemainingAnimationTime() {
     const flipDuration = 0.24 / Math.max(0.25, this.config.speed);
     let maxRem = 0;
@@ -829,11 +836,17 @@ export class FlipDotEngine {
           ctx.scale(lift, Math.max(0.06, cosA) * lift);
         }
 
-        // Subtle cast shadow inside cavity while mid-flip
-        if (sinA > 0.1 && p < 1 && cell.delay <= 0) {
-          ctx.shadowColor = 'rgba(0,0,0,0.48)';
-          ctx.shadowBlur = Math.max(2, cellSize * 0.28 * sinA);
-          ctx.shadowOffsetY = cellSize * 0.14 * sinA;
+        // Lightweight cast shadow inside cavity while mid-flip (avoids expensive ctx.shadowBlur per cell)
+        if (sinA > 0.12 && p < 1 && cell.delay <= 0) {
+          ctx.fillStyle = `rgba(0,0,0,${(0.35 * sinA).toFixed(2)})`;
+          const sOff = cellSize * 0.12 * sinA;
+          if (shape === 'disc') {
+            ctx.beginPath();
+            ctx.arc(0, sOff, halfDraw * 0.94, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillRect(-halfDraw, -halfDraw + sOff, drawSize, drawSize);
+          }
         }
 
         // Draw flap shape
@@ -857,7 +870,6 @@ export class FlipDotEngine {
 
         // Subtle top-edge highlight on resting flaps for tactile depth
         if (cellSize >= 10 && sinA < 0.2) {
-          ctx.shadowColor = 'transparent';
           ctx.strokeStyle = showingVal ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.08)';
           ctx.lineWidth = Math.max(0.8, cellSize * 0.04);
           if (shape === 'disc') {

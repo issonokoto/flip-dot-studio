@@ -1,9 +1,9 @@
-import { FlipDotEngine, encodeMatrixHex, encodeColorGrid } from './engine.js?v=20261128f';
-import { FlipAudioEngine } from './audio.js?v=20261128f';
-import { FlipScriptRunner } from './script-runner.js?v=20261128f';
-import { FlipVideoRecorder } from './recorder.js?v=20261128f';
-import { exportScriptToMp4, isOfflineMp4Supported } from './offline-exporter.js?v=20261128f';
-import { SIZE_PRESETS, COLOR_PRESETS, SAMPLE_SCRIPTS } from './presets.js?v=20261128f';
+import { FlipDotEngine, encodeMatrixHex, encodeColorGrid } from './engine.js?v=20261128g';
+import { FlipAudioEngine } from './audio.js?v=20261128g';
+import { FlipScriptRunner } from './script-runner.js?v=20261128g';
+import { FlipVideoRecorder } from './recorder.js?v=20261128g';
+import { exportScriptToMp4, isOfflineMp4Supported } from './offline-exporter.js?v=20261128g';
+import { SIZE_PRESETS, COLOR_PRESETS, SAMPLE_SCRIPTS } from './presets.js?v=20261128g';
 
 const canvas = document.getElementById('flipdotCanvas');
 const audio = new FlipAudioEngine();
@@ -370,23 +370,35 @@ function startSequence(startFromFirst = false) {
     renderSeqList();
     applySeqItem(item);
 
-    // Ensure the flip animation finishes cleanly with a brief settle pause before switching to the next item
-    const userIntervalSec = parseFloat(els.seqIntervalRange.value) || 1.6;
-    const animSec = engine.getRemainingAnimationTime();
-    const waitMs = Math.round(Math.max(userIntervalSec, animSec + 0.4) * 1000);
+    const startedAt = performance.now();
 
-    const nextIdx = idx + 1;
-    if (nextIdx < seqState.items.length) {
-      idx = nextIdx;
-      seqState.timerId = setTimeout(step, waitMs);
-    } else if (els.seqLoopCheck.checked) {
-      idx = 0;
-      seqState.timerId = setTimeout(step, waitMs);
-    } else {
-      seqState.timerId = setTimeout(() => {
-        stopSequence();
-      }, waitMs);
-    }
+    // Never advance while any dot is still flipping; wait for actual visual completion first
+    const waitUntilSettled = () => {
+      if (!seqState.playing) return;
+      if (engine.hasActiveAnimations()) {
+        seqState.timerId = setTimeout(waitUntilSettled, 50);
+        return;
+      }
+      const userIntervalMs = Math.round((parseFloat(els.seqIntervalRange.value) || 1.6) * 1000);
+      const elapsedMs = performance.now() - startedAt;
+      // Keep the finished board visible for at least 450ms after the last dot settles
+      const remainingHoldMs = Math.max(450, userIntervalMs - elapsedMs);
+
+      const nextIdx = idx + 1;
+      if (nextIdx < seqState.items.length) {
+        idx = nextIdx;
+        seqState.timerId = setTimeout(step, remainingHoldMs);
+      } else if (els.seqLoopCheck.checked) {
+        idx = 0;
+        seqState.timerId = setTimeout(step, remainingHoldMs);
+      } else {
+        seqState.timerId = setTimeout(() => {
+          stopSequence();
+        }, remainingHoldMs);
+      }
+    };
+
+    seqState.timerId = setTimeout(waitUntilSettled, 60);
   };
 
   step();
