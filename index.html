@@ -99,8 +99,15 @@
               <input type="range" id="seqIntervalRange" min="0.6" max="5.0" step="0.1" value="1.6" />
             </div>
             <div class="row-actions">
-              <button type="button" id="recordSeqBtn" class="btn btn-record btn-grow">この切り替えを動画保存</button>
+              <button type="button" id="recordSeqBtn" class="btn btn-record btn-grow">コードからMP4直接生成</button>
               <button type="button" id="toCodeBtn" class="btn btn-ghost">コード化</button>
+            </div>
+            <div class="progress-wrap" id="seqProgressWrap" hidden>
+              <div class="progress-bar"><div class="progress-fill" id="seqProgressFill"></div></div>
+              <div class="progress-row">
+                <span class="status-line" id="seqProgressText">生成中…</span>
+                <button type="button" id="cancelExportBtn" class="btn btn-ghost btn-xs">中止</button>
+              </div>
             </div>
           </div>
 
@@ -272,7 +279,7 @@
               </label>
             </div>
             <button type="button" id="recordScriptBtn" class="btn btn-record btn-full">
-              コードを実行して動画保存
+              コードから MP4 を直接生成（高速・コマ落ちゼロ）
             </button>
             <p class="status-line" id="scriptStatus">待機中</p>
           </div>
@@ -320,9 +327,12 @@ invert / clear / fill</pre>
           </div>
 
           <div class="control-group">
-            <button type="button" id="exportRecordBtn" class="btn btn-record btn-full">手動録画を開始</button>
-            <button type="button" id="exportScriptBtn" class="btn btn-primary btn-full">コード制御を最初から最後まで自動録画</button>
+            <button type="button" id="exportScriptBtn" class="btn btn-primary btn-full">コードから MP4 を直接生成（高速・コマ落ちゼロ）</button>
+            <button type="button" id="exportRecordBtn" class="btn btn-record btn-full">リアルタイム手動録画を開始</button>
             <button type="button" id="exportPngBtn" class="btn btn-secondary btn-full">現在の表示を PNG 画像で保存</button>
+            <div class="progress-wrap" id="exportProgressWrap" hidden>
+              <div class="progress-bar"><div class="progress-fill" id="exportProgressFill"></div></div>
+            </div>
             <p class="status-line" id="exportStatus">録画待機中</p>
           </div>
         </div>

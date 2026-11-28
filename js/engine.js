@@ -498,6 +498,9 @@ export class FlipDotEngine {
         if (this.audio) {
           this.audio.playFlip(0.72);
         }
+        if (this.onFlip) {
+          this.onFlip();
+        }
       }
       if (cell.progress >= 1) {
         cell.progress = 1;

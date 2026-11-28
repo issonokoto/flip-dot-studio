@@ -2,6 +2,7 @@ import { FlipDotEngine } from './engine.js';
 import { FlipAudioEngine } from './audio.js';
 import { FlipScriptRunner } from './script-runner.js';
 import { FlipVideoRecorder } from './recorder.js';
+import { exportScriptToMp4, isOfflineMp4Supported } from './offline-exporter.js';
 import { SIZE_PRESETS, COLOR_PRESETS, SAMPLE_SCRIPTS } from './presets.js';
 
 const canvas = document.getElementById('flipdotCanvas');
@@ -32,6 +33,10 @@ const els = {
   seqIntervalVal: document.getElementById('seqIntervalVal'),
   recordSeqBtn: document.getElementById('recordSeqBtn'),
   toCodeBtn: document.getElementById('toCodeBtn'),
+  seqProgressWrap: document.getElementById('seqProgressWrap'),
+  seqProgressFill: document.getElementById('seqProgressFill'),
+  seqProgressText: document.getElementById('seqProgressText'),
+  cancelExportBtn: document.getElementById('cancelExportBtn'),
   waveSelect: document.getElementById('waveSelect'),
   axisSelect: document.getElementById('axisSelect'),
   speedRange: document.getElementById('speedRange'),
@@ -76,6 +81,8 @@ const els = {
   exportRecordBtn: document.getElementById('exportRecordBtn'),
   exportScriptBtn: document.getElementById('exportScriptBtn'),
   exportPngBtn: document.getElementById('exportPngBtn'),
+  exportProgressWrap: document.getElementById('exportProgressWrap'),
+  exportProgressFill: document.getElementById('exportProgressFill'),
   exportStatus: document.getElementById('exportStatus'),
 };
 
@@ -392,11 +399,97 @@ els.toCodeBtn.addEventListener('click', () => {
   els.scriptStatus.textContent = '切り替えリストをコードに変換しました';
 });
 
+let offlineExportController = null;
+
+function setOfflineProgressUI(visible, ratio = 0, text = '') {
+  const pct = `${Math.round(Math.max(0, Math.min(1, ratio)) * 100)}%`;
+  els.seqProgressWrap.hidden = !visible;
+  els.exportProgressWrap.hidden = !visible;
+  els.seqProgressFill.style.width = pct;
+  els.exportProgressFill.style.width = pct;
+  if (text) {
+    els.seqProgressText.textContent = text;
+    els.exportStatus.textContent = text;
+    els.scriptStatus.textContent = text;
+  }
+}
+
+els.cancelExportBtn.addEventListener('click', () => {
+  if (offlineExportController) {
+    offlineExportController.abort();
+  }
+});
+
+async function exportCodeDirectlyToMp4(code, filenamePrefix = 'flipdot-direct') {
+  if (offlineExportController || recorder.isRecording) return null;
+
+  // Fallback to real-time MediaRecorder if browser lacks WebCodecs
+  if (!isOfflineMp4Supported()) {
+    els.scriptInput.value = code;
+    return recordScriptToVideo();
+  }
+
+  stopSequence();
+  runner.stop();
+  offlineExportController = new AbortController();
+  const fps = parseInt(els.fpsSelect.value, 10) || 60;
+  const includeAudio = els.recordAudioCheck.checked && els.audioToggle.checked;
+
+  setOfflineProgressUI(true, 0, 'オフライン MP4 生成を準備中…');
+  els.recordSeqBtn.disabled = true;
+  els.recordScriptBtn.disabled = true;
+  els.exportScriptBtn.disabled = true;
+
+  try {
+    const t0 = performance.now();
+    const res = await exportScriptToMp4({
+      source: code,
+      baseConfig: { ...engine.config },
+      fps,
+      includeAudio,
+      filenamePrefix,
+      signal: offlineExportController.signal,
+      onProgress: ({ phase, current, total, ratio }) => {
+        if (phase === 'video') {
+          setOfflineProgressUI(true, ratio * 0.94, `MP4 直接生成中 ${current} / ${total} フレーム (${Math.round(ratio * 100)}%)`);
+        } else if (phase === 'audio') {
+          setOfflineProgressUI(true, 0.97, 'パタパタ機械音を合成・エンコード中…');
+        }
+      },
+    });
+
+    const elapsed = ((performance.now() - t0) / 1000).toFixed(1);
+    const mb = (res.size / (1024 * 1024)).toFixed(2);
+    const audioNote = res.hasAudio ? '音声あり' : '映像のみ';
+    const msg = `MP4生成完了 (${elapsed}秒): ${res.filename} (${mb} MB / ${res.frames}f / ${audioNote})`;
+    setOfflineProgressUI(true, 1, msg);
+    setTimeout(() => {
+      if (!offlineExportController) {
+        els.seqProgressWrap.hidden = true;
+        els.exportProgressWrap.hidden = true;
+      }
+    }, 3500);
+    return res;
+  } catch (err) {
+    if (err?.message === 'ABORTED') {
+      setOfflineProgressUI(false, 0, 'MP4生成を中止しました');
+    } else {
+      setOfflineProgressUI(false, 0, `生成エラー: ${err.message}`);
+    }
+    return null;
+  } finally {
+    offlineExportController = null;
+    els.recordSeqBtn.disabled = false;
+    els.recordScriptBtn.disabled = false;
+    els.exportScriptBtn.disabled = false;
+  }
+}
+
 els.recordSeqBtn.addEventListener('click', () => {
   if (seqState.items.length === 0) return;
-  stopSequence();
-  els.scriptInput.value = buildScriptFromSequence();
-  recordScriptToVideo();
+  const code = buildScriptFromSequence();
+  els.scriptInput.value = code;
+  exportCodeDirectlyToMp4(code, 'flipdot-seq');
 });
 
 els.quickWordSelect.addEventListener('change', () => {
@@ -753,8 +846,12 @@ async function recordScriptToVideo() {
 
 els.headerRecordBtn.addEventListener('click', toggleManualRecording);
 els.exportRecordBtn.addEventListener('click', toggleManualRecording);
-els.recordScriptBtn.addEventListener('click', recordScriptToVideo);
-els.exportScriptBtn.addEventListener('click', recordScriptToVideo);
+els.recordScriptBtn.addEventListener('click', () => {
+  exportCodeDirectlyToMp4(els.scriptInput.value, 'flipdot-code');
+});
+els.exportScriptBtn.addEventListener('click', () => {
+  exportCodeDirectlyToMp4(els.scriptInput.value, 'flipdot-code');
+});
 
 // Expose clean global JavaScript API for programmatic control
 window.flipdot = {
@@ -828,6 +925,10 @@ window.flipdot = {
   recordScript(code) {
     if (code) els.scriptInput.value = code;
     return recordScriptToVideo();
+  },
+  exportMp4(code, opts = {}) {
+    const src = code || els.scriptInput.value;
+    return exportCodeDirectlyToMp4(src, opts.filenamePrefix || 'flipdot-api');
   },
 };
 
