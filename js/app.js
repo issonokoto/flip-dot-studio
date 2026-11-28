@@ -1,9 +1,9 @@
-import { FlipDotEngine, encodeMatrixHex, encodeColorGrid } from './engine.js?v=20261128d';
-import { FlipAudioEngine } from './audio.js?v=20261128d';
-import { FlipScriptRunner } from './script-runner.js?v=20261128d';
-import { FlipVideoRecorder } from './recorder.js?v=20261128d';
-import { exportScriptToMp4, isOfflineMp4Supported } from './offline-exporter.js?v=20261128d';
-import { SIZE_PRESETS, COLOR_PRESETS, SAMPLE_SCRIPTS } from './presets.js?v=20261128d';
+import { FlipDotEngine, encodeMatrixHex, encodeColorGrid } from './engine.js?v=20261128e';
+import { FlipAudioEngine } from './audio.js?v=20261128e';
+import { FlipScriptRunner } from './script-runner.js?v=20261128e';
+import { FlipVideoRecorder } from './recorder.js?v=20261128e';
+import { exportScriptToMp4, isOfflineMp4Supported } from './offline-exporter.js?v=20261128e';
+import { SIZE_PRESETS, COLOR_PRESETS, SAMPLE_SCRIPTS } from './presets.js?v=20261128e';
 
 const canvas = document.getElementById('flipdotCanvas');
 const audio = new FlipAudioEngine();
@@ -211,12 +211,18 @@ function normalizeSeqItem(entry) {
 }
 
 let handDrawnCounter = 1;
+let boardMode = 'text'; // 'text' | 'image' | 'paint'
+let lastLoadedImage = null; // { img, name }
 
 function applySeqItem(item) {
   if (!item) return;
   if (item.type === 'matrix') {
+    boardMode = 'paint';
+    lastLoadedImage = null;
     engine.applySavedMatrix(item.matrix, item.cols, item.rows, item.wave || null, item.colors || null);
   } else {
+    boardMode = 'text';
+    lastLoadedImage = null;
     engine.setText(item.text, { wave: item.wave || null });
   }
 }
@@ -426,7 +432,10 @@ function addTextToSequence(raw, wave = '') {
 
 function addCurrentBoardToSequence(customLabel = '') {
   audio.ensureContext();
-  const label = String(customLabel || '').trim() || `手描き #${handDrawnCounter++}`;
+  const fallbackName = (boardMode === 'image' && lastLoadedImage?.name)
+    ? lastLoadedImage.name
+    : `手描き #${handDrawnCounter++}`;
+  const label = String(customLabel || '').trim() || fallbackName;
   const snap = engine.getSnapshot();
   const entry = {
     type: 'matrix',
@@ -448,7 +457,17 @@ function addCurrentBoardToSequence(customLabel = '') {
 // Text & Motion events
 function renderCurrentText(waveOverride = null) {
   audio.ensureContext();
+  boardMode = 'text';
+  lastLoadedImage = null;
   engine.setText(getActiveText(), { wave: waveOverride });
+}
+
+function rerenderActiveBoard(waveOverride = 'instant') {
+  if (boardMode === 'image' && lastLoadedImage?.img) {
+    engine.loadImage(lastLoadedImage.img, { wave: waveOverride, fit: 'contain' });
+  } else if (boardMode === 'text') {
+    engine.setText(getActiveText(), { wave: waveOverride });
+  }
 }
 
 els.addSeqBtn.addEventListener('click', () => {
@@ -652,19 +671,19 @@ els.scaleRange.addEventListener('input', () => {
   const textScale = parseFloat(els.scaleRange.value);
   engine.updateConfig({ textScale });
   els.scaleVal.textContent = `${Math.round(textScale * 100)}%`;
-  renderCurrentText('instant');
+  if (boardMode === 'text') renderCurrentText('instant');
 });
 
 els.thresholdRange.addEventListener('input', () => {
   const threshold = parseInt(els.thresholdRange.value, 10);
   engine.updateConfig({ threshold });
   els.thresholdVal.textContent = String(threshold);
-  renderCurrentText('instant');
+  if (boardMode === 'text') renderCurrentText('instant');
 });
 
 els.weightSelect.addEventListener('change', () => {
   engine.updateConfig({ fontWeight: parseInt(els.weightSelect.value, 10) });
-  renderCurrentText('instant');
+  if (boardMode === 'text') renderCurrentText('instant');
 });
 
 // Size & Appearance events
@@ -678,7 +697,7 @@ els.sizePresetSelect.addEventListener('change', () => {
     rows: preset.rows,
   });
   syncControlsFromConfig();
-  renderCurrentText('instant');
+  rerenderActiveBoard('instant');
 });
 
 function applyManualSize() {
@@ -689,7 +708,7 @@ function applyManualSize() {
     rows: parseInt(els.rowsInput.value, 10) || 32,
   });
   syncControlsFromConfig();
-  renderCurrentText('instant');
+  rerenderActiveBoard('instant');
 }
 
 els.widthInput.addEventListener('change', applyManualSize);
@@ -706,7 +725,7 @@ els.swapOrientationBtn.addEventListener('click', () => {
     rows: cols,
   });
   syncControlsFromConfig();
-  renderCurrentText();
+  rerenderActiveBoard(null);
 });
 
 els.kanjiDensityBtn.addEventListener('click', () => {
@@ -722,7 +741,7 @@ els.kanjiDensityBtn.addEventListener('click', () => {
   }
   engine.updateConfig({ cols, rows, frame: 'panel' });
   syncControlsFromConfig();
-  renderCurrentText();
+  rerenderActiveBoard(null);
 });
 
 els.frameSelect.addEventListener('change', () => {
@@ -779,6 +798,7 @@ function paintAtPointer(e) {
   const cell = engine.clientToCell(e.clientX, e.clientY);
   if (!cell) return;
   audio.ensureContext();
+  boardMode = 'paint';
   const val = getPaintValue();
   const color = val ? els.brushColorInput.value : null;
   engine.setDot(cell.x, cell.y, val, false, color);
@@ -793,12 +813,11 @@ function loadImageFile(file) {
   const url = URL.createObjectURL(file);
   const img = new Image();
   img.onload = () => {
+    const baseName = file.name.replace(/\.[^.]+$/, '').slice(0, 18) || '画像';
+    boardMode = 'image';
+    lastLoadedImage = { img, name: baseName };
     engine.loadImage(img, { fit: 'contain' });
     URL.revokeObjectURL(url);
-    const baseName = file.name.replace(/\.[^.]+$/, '').slice(0, 18) || '画像';
-    if (!els.textInput.value.trim()) {
-      els.textInput.value = baseName;
-    }
   };
   img.onerror = () => URL.revokeObjectURL(url);
   img.src = url;
