@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flip-Dot Studio | 磁気反転表示器シミュレーター</title>
+  <meta name="description" content="パタパタと物理的に反転する磁気反転表示器（フリップドット）をブラウザ上で再現。漢字対応・縦横サイズ自由・カラー選択・コード制御・動画保存に対応。" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=Noto+Sans+JP:wght@500;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <h1 class="brand-title">磁気反転表示器</h1>
+        <span class="brand-sub">Flip-Dot Studio</span>
+      </div>
+      <div class="topbar-actions">
+        <label class="switch-inline" title="パタパタ機械音のオン・オフ">
+          <input type="checkbox" id="audioToggle" checked />
+          <span>機械音</span>
+        </label>
+        <button type="button" id="quickDemoBtn" class="btn btn-secondary">デモ再生</button>
+        <button type="button" id="headerRecordBtn" class="btn btn-record">
+          <span class="rec-dot" aria-hidden="true"></span>
+          <span id="headerRecordLabel">録画開始</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="stage-pane" aria-label="磁気反転表示器プレビュー">
+        <div class="stage-viewport" id="stageViewport">
+          <canvas id="flipdotCanvas" width="1280" height="720" aria-label="磁気反転表示器キャンバス"></canvas>
+        </div>
+        <div class="stage-bar">
+          <div class="stage-meta" id="stageMeta">1280 × 720 px / 56 × 32 ドット</div>
+          <div class="stage-tools">
+            <div class="segmented-mini" role="radiogroup" aria-label="直接描画ツール">
+              <label><input type="radio" name="paintMode" value="draw" checked /><span>描く</span></label>
+              <label><input type="radio" name="paintMode" value="erase" /><span>消す</span></label>
+            </div>
+            <button type="button" id="invertBtn" class="btn btn-ghost">反転</button>
+            <button type="button" id="clearBtn" class="btn btn-ghost">消去</button>
+            <button type="button" id="pngBtn" class="btn btn-ghost">PNG保存</button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="inspector" aria-label="設定パネル">
+        <nav class="tab-bar" role="tablist" aria-label="設定カテゴリ">
+          <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-tab="text">文字・動き</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="style">外観・サイズ</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="code">コード制御</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="export">動画保存</button>
+        </nav>
+
+        <!-- Tab 1: Text & Motion -->
+        <div class="tab-panel is-active" id="tab-text" role="tabpanel">
+          <div class="control-group">
+            <label class="field-label" for="textInput">表示テキスト（漢字・改行対応）</label>
+            <textarea id="textInput" class="text-input" rows="3" placeholder="例: 80 や 東京&#10;渋谷">80</textarea>
+            <div class="row-actions">
+              <button type="button" id="applyTextBtn" class="btn btn-primary">パタパタ表示</button>
+              <select id="quickWordSelect" class="select-input" aria-label="サンプル文字">
+                <option value="">サンプル文字を選ぶ…</option>
+                <option value="80">80（速度標識）</option>
+                <option value="50">50（速度標識）</option>
+                <option value="東京">東京（漢字）</option>
+                <option value="新大阪">新大阪（漢字）</option>
+                <option value="磁気&#10;反転">磁気 / 反転（2行）</option>
+                <option value="出発&#10;進行">出発 / 進行（2行）</option>
+                <option value="OPEN">OPEN</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="field-row">
+              <label class="field-label" for="waveSelect">反転パターン</label>
+              <select id="waveSelect" class="select-input">
+                <option value="top" selected>上から下へ（標識風）</option>
+                <option value="left">左から右へ</option>
+                <option value="diag">対角線ウェーブ</option>
+                <option value="radial">中央から放射</option>
+                <option value="random">ランダム</option>
+                <option value="instant">一斉反転</option>
+              </select>
+            </div>
+
+            <div class="field-row">
+              <label class="field-label" for="axisSelect">回転軸</label>
+              <select id="axisSelect" class="select-input">
+                <option value="horizontal" selected>横軸（上下めくり）</option>
+                <option value="diagonal">斜め45°（フリップドット）</option>
+                <option value="vertical">縦軸（左右めくり）</option>
+              </select>
+            </div>
+
+            <div class="slider-field">
+              <div class="slider-head">
+                <label class="field-label" for="speedRange">反転スピード</label>
+                <span class="slider-val" id="speedVal">1.15x</span>
+              </div>
+              <input type="range" id="speedRange" min="0.3" max="2.5" step="0.05" value="1.15" />
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="slider-field">
+              <div class="slider-head">
+                <label class="field-label" for="scaleRange">文字サイズ</label>
+                <span class="slider-val" id="scaleVal">88%</span>
+              </div>
+              <input type="range" id="scaleRange" min="0.45" max="1.05" step="0.02" value="0.88" />
+            </div>
+
+            <div class="slider-field">
+              <div class="slider-head">
+                <label class="field-label" for="thresholdRange">漢字くっきり補正（しきい値）</label>
+                <span class="slider-val" id="thresholdVal">128</span>
+              </div>
+              <input type="range" id="thresholdRange" min="70" max="190" step="2" value="128" />
+            </div>
+
+            <div class="field-row">
+              <label class="field-label" for="weightSelect">フォントの太さ</label>
+              <select id="weightSelect" class="select-input">
+                <option value="500">標準 (500)</option>
+                <option value="700">太字 (700)</option>
+                <option value="800" selected>極太 (800)</option>
+                <option value="900">超極太 (900)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Style & Size -->
+        <div class="tab-panel" id="tab-style" role="tabpanel">
+          <div class="control-group">
+            <div class="field-row">
+              <label class="field-label" for="sizePresetSelect">画面サイズ（縦横対応）</label>
+              <select id="sizePresetSelect" class="select-input"></select>
+            </div>
+            <div class="grid-2">
+              <label class="num-field">
+                <span>幅 (px)</span>
+                <input type="number" id="widthInput" min="240" max="2560" step="10" value="1280" />
+              </label>
+              <label class="num-field">
+                <span>高さ (px)</span>
+                <input type="number" id="heightInput" min="240" max="2560" step="10" value="720" />
+              </label>
+            </div>
+            <div class="row-actions">
+              <button type="button" id="swapOrientationBtn" class="btn btn-secondary">縦横を入れ替える</button>
+              <button type="button" id="kanjiDensityBtn" class="btn btn-ghost">漢字向け高密度</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="grid-2">
+              <label class="num-field">
+                <span>横ドット数</span>
+                <input type="number" id="colsInput" min="8" max="140" value="56" />
+              </label>
+              <label class="num-field">
+                <span>縦ドット数</span>
+                <input type="number" id="rowsInput" min="8" max="140" value="32" />
+              </label>
+            </div>
+
+            <div class="field-row">
+              <label class="field-label" for="frameSelect">外枠スタイル</label>
+              <select id="frameSelect" class="select-input">
+                <option value="sign" selected>可変式速度標識（赤枠）</option>
+                <option value="panel">アルミパネル枠</option>
+                <option value="frameless">フレームレス</option>
+              </select>
+            </div>
+
+            <div class="field-row">
+              <label class="field-label" for="shapeSelect">ドット形状</label>
+              <select id="shapeSelect" class="select-input">
+                <option value="grid" selected>標識グリッド（角丸＋丸穴）</option>
+                <option value="disc">クラシック丸ディスク</option>
+                <option value="square">角丸スクエアフラップ</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label class="field-label" for="colorPresetSelect">カラーテーマ</label>
+            <select id="colorPresetSelect" class="select-input"></select>
+            <div class="color-grid">
+              <label class="color-field">
+                <span>表（ON）</span>
+                <div class="color-input-wrap">
+                  <input type="color" id="onColorInput" value="#1652d8" />
+                  <input type="text" id="onColorHex" value="#1652d8" maxlength="7" aria-label="ONカラーHEX" />
+                </div>
+              </label>
+              <label class="color-field">
+                <span>裏（OFF）</span>
+                <div class="color-input-wrap">
+                  <input type="color" id="offColorInput" value="#edf0f5" />
+                  <input type="text" id="offColorHex" value="#edf0f5" maxlength="7" aria-label="OFFカラーHEX" />
+                </div>
+              </label>
+              <label class="color-field">
+                <span>格子・枠</span>
+                <div class="color-input-wrap">
+                  <input type="color" id="frameColorInput" value="#111318" />
+                  <input type="text" id="frameColorHex" value="#111318" maxlength="7" aria-label="格子カラーHEX" />
+                </div>
+              </label>
+              <label class="color-field">
+                <span>背景</span>
+                <div class="color-input-wrap">
+                  <input type="color" id="bgColorInput" value="#0b0d11" />
+                  <input type="text" id="bgColorHex" value="#0b0d11" maxlength="7" aria-label="背景カラーHEX" />
+                </div>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Code Control -->
+        <div class="tab-panel" id="tab-code" role="tabpanel">
+          <div class="control-group">
+            <div class="field-row">
+              <label class="field-label" for="sampleScriptSelect">サンプルコード</label>
+              <select id="sampleScriptSelect" class="select-input"></select>
+            </div>
+            <textarea id="scriptInput" class="code-input" rows="11" spellcheck="false" aria-label="FlipScriptコードエディタ"></textarea>
+            <div class="row-actions">
+              <button type="button" id="runScriptBtn" class="btn btn-primary">実行</button>
+              <button type="button" id="stopScriptBtn" class="btn btn-secondary">停止</button>
+              <label class="switch-inline">
+                <input type="checkbox" id="loopScriptCheck" />
+                <span>ループ</span>
+              </label>
+            </div>
+            <button type="button" id="recordScriptBtn" class="btn btn-record btn-full">
+              コードを実行して動画保存
+            </button>
+            <p class="status-line" id="scriptStatus">待機中</p>
+          </div>
+
+          <div class="control-group">
+            <h2 class="sub-heading">コマンド早見表</h2>
+            <pre class="code-ref">text "東京\n渋谷" scale=0.85 wave=top
+wait 1.2
+color #1652d8 #edf0f5 #111318
+wave top | left | diag | radial | random
+axis horizontal | diagonal | vertical
+shape grid | disc | square
+frame sign | panel | frameless
+speed 1.2
+dot 10 5 1 / rect 4 4 12 8 1
+invert / clear / fill</pre>
+            <p class="helper-text">
+              ブラウザのコンソールや外部JSから <code>window.flipdot.setText("漢字")</code> 等のAPIでも制御できます。
+            </p>
+          </div>
+        </div>
+
+        <!-- Tab 4: Video Export -->
+        <div class="tab-panel" id="tab-export" role="tabpanel">
+          <div class="control-group">
+            <div class="field-row">
+              <label class="field-label" for="formatSelect">保存形式</label>
+              <select id="formatSelect" class="select-input">
+                <option value="auto" selected>自動（MP4優先 / WebM）</option>
+                <option value="mp4">MP4</option>
+                <option value="webm">WebM</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <label class="field-label" for="fpsSelect">フレームレート</label>
+              <select id="fpsSelect" class="select-input">
+                <option value="60" selected>60 fps（なめらか）</option>
+                <option value="30">30 fps（軽量）</option>
+              </select>
+            </div>
+            <label class="switch-row">
+              <span>パタパタ機械音を動画に含める</span>
+              <input type="checkbox" id="recordAudioCheck" checked />
+            </label>
+          </div>
+
+          <div class="control-group">
+            <button type="button" id="exportRecordBtn" class="btn btn-record btn-full">手動録画を開始</button>
+            <button type="button" id="exportScriptBtn" class="btn btn-primary btn-full">コード制御を最初から最後まで自動録画</button>
+            <button type="button" id="exportPngBtn" class="btn btn-secondary btn-full">現在の表示を PNG 画像で保存</button>
+            <p class="status-line" id="exportStatus">録画待機中</p>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
